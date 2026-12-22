@@ -13,7 +13,7 @@ function Expand-RqmPath([string]$Path) {
 # Asks an app to close and waits until it is gone.
 function Stop-RqmApp([string]$Process, [string]$Program, [string]$Argument) {
     if (-not (Get-Process $Process -ErrorAction SilentlyContinue)) { return }
-    [void](Start-Process $Program $Argument -PassThru)
+    Start-RqmAsUser $Program $Argument
     for ($n = 0; $n -lt 300; $n++) {
         if (-not (Get-Process $Process -ErrorAction SilentlyContinue)) { return }
         if ($RqmTick) { & $RqmTick }

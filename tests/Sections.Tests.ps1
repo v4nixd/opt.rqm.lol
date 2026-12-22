@@ -100,12 +100,13 @@ Describe 'Arke for programs run as administrator' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
         $RqmArkeSettings = "$TestDrive\settings.json"
+        $RqmArke = "$TestDrive\arke.exe"
         Mock Start-RqmArke {}
         Mock Stop-RqmArke {}
         Mock Restore-RqmExplorer {}
         Mock Invoke-RqmArke { $script:calls += $Argument }
     }
-    BeforeEach { $script:calls = @() }
+    BeforeEach { $script:calls = @(); 'x' | Set-Content $RqmArke }
     It 'is registered without a question, and taken back on undo' {
         $set = @{ open_folders_in_arke = $true }
         $before = @(Get-RqmArkeRecords $set @())
@@ -115,9 +116,56 @@ Describe 'Arke for programs run as administrator' {
         Undo-RqmArkeSettings $before
         $calls | Should -Be @('--unregister-elevated')
     }
+    It 'undo does nothing once Arke was uninstalled' {
+        $before = @(Get-RqmArkeRecords @{ theme = 'dark' } @())
+        Set-RqmArkeSettings @{ theme = 'dark' }
+        Remove-Item $RqmArke
+        $script:calls = @()
+        Undo-RqmArkeSettings $before
+        $calls | Should -BeNullOrEmpty
+        Should -Invoke Restore-RqmExplorer -Times 0 -Exactly
+    }
+    It 'is taken back when only the folders are unticked' {
+        Set-RqmArkeSettings @{ open_folders_in_arke = $true }
+        $script:calls = @()
+        Set-RqmArkeSettings @{ open_folders_in_arke = $false; theme = 'dark' }
+        $calls | Should -Be @('--unregister-elevated')
+        Should -Invoke Restore-RqmExplorer -Times 1 -Exactly
+    }
     It 'is not touched when folders stay in Explorer' {
         Remove-Item $RqmArkeSettings -ErrorAction SilentlyContinue
         Set-RqmArkeSettings @{ open_folders_in_arke = $false; theme = 'dark' }
-        $calls | Should -Not -Contain '--register-elevated'
+        $calls | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'without winget' {
+    BeforeAll {
+        . "$PSScriptRoot/Load.ps1"
+        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $all = @{}
+        foreach ($i in $items) { $all[$i.id] = $true }
+    }
+    It 'nothing that needs a missing app runs' {
+        $ids = @(Select-RqmPossible $items $all @()).id
+        foreach ($id in 'steam', 'millennium', 'millennium-theme', 'helium-default', 'lightshot-snip', 'lightshot-key') { $ids | Should -Not -Contain $id }
+        foreach ($id in 'arke', 'arke-set', 'w1', 'windhawk') { $ids | Should -Contain $id }
+    }
+    It 'what belongs to an installed app still runs, and an unticked setting can go back' {
+        $lightshot = @($items | Where-Object id -eq 'lightshot')[0].data.packages
+        @(Select-RqmPossible $items $all $lightshot).id | Should -Contain 'lightshot-snip'
+        $some = $all.Clone(); $some['lightshot-snip'] = $false
+        @(Select-RqmPossible $items $some @()).id | Should -Contain 'lightshot-snip'
+    }
+}
+
+Describe 'the disk for the network driver' {
+    BeforeAll { . "$PSScriptRoot/Load.ps1" }
+    It 'is a fixed disk rather than the stick that Atlas will wipe' {
+        Mock Get-CimInstance {
+            [pscustomobject]@{ DeviceID = 'E:'; DriveType = 2; FreeSpace = 9GB }
+            [pscustomobject]@{ DeviceID = 'F:'; DriveType = 3; FreeSpace = 9GB }
+        }
+        Get-RqmOtherDrive | Should -Be 'F:\'
     }
 }

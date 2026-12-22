@@ -33,6 +33,16 @@ Describe 'taskbar pins' {
         Get-RqmPins | Should -Be @('MSEdge', $store)
         Get-Content "$RqmPinned\Microsoft Edge.lnk" | Should -Be 'edge'
     }
+    It 'a second run keeps what the person pinned in between' {
+        $r = @(Invoke-RqmCustom 'taskbar-pins' 'read')
+        Invoke-RqmCustom 'taskbar-pins' 'apply' $r
+        Set-Pins 'Explorer', 'Firefox', 'MSEdge'
+        $r = @(Invoke-RqmCustom 'taskbar-pins' 'read' $r)
+        Invoke-RqmCustom 'taskbar-pins' 'apply' $r
+        (Invoke-RqmCustom 'taskbar-pins' 'undo' $r).Restored | Should -Be 1
+        [byte[]]$now = (Get-ItemProperty $RqmTaskband).Favorites
+        [Text.Encoding]::Unicode.GetString($now, 1, $now.Length - 1) | Should -Match 'Firefox'
+    }
     It 'undo leaves the taskbar alone when the person pinned something since' {
         $r = @(Invoke-RqmCustom 'taskbar-pins' 'read')
         Invoke-RqmCustom 'taskbar-pins' 'apply' $r
@@ -73,6 +83,12 @@ Describe 'clean desktop' {
         Get-Content "$TestDrive\me\Old game.url" | Should -Be 'me\Old game.url'
         Get-Content "$TestDrive\all\Old game.url" | Should -Be 'all\Old game.url'
         Test-Path "$TestDrive\all\Microsoft Edge.lnk" | Should -BeTrue
+    }
+    It 'puts everything back when one shortcut cannot be moved' {
+        $r = @(Invoke-RqmCustom 'clean-desktop' 'read')
+        $lock = [IO.File]::Open("$TestDrive\all\Microsoft Edge.lnk", 'Open', 'Read', 'None')
+        try { { Invoke-RqmCustom 'clean-desktop' 'apply' $r } | Should -Throw } finally { $lock.Close() }
+        foreach ($f in 'me\Old game.url', 'all\Old game.url', 'all\Microsoft Edge.lnk') { Test-Path "$TestDrive\$f" | Should -BeTrue -Because $f }
     }
     It 'undo does not overwrite a shortcut made since' {
         $r = @(Invoke-RqmCustom 'clean-desktop' 'read')

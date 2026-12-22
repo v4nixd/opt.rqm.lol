@@ -248,7 +248,8 @@ function Invoke-RqmPrepare($View, $State, $Scan) {
         $View.Installed = @(Read-RqmScan $Scan)
     }
     $View.Screen = 'menu'
-    $items = @(Select-RqmStart $View | Where-Object { -not $View.NoWinget -or $_.type -ne 'winget' })
+    $items = @(Select-RqmStart $View)
+    if ($View.NoWinget) { $items = @(Select-RqmPossible $items $View.Selection $View.Installed) }
     Set-RqmViewPlan $View @(New-RqmPlan $items $View.Selection $State $View.Installed)
     if ($View.NoWinget -and $View.Screen -eq 'menu') { $View.Notice = 'menu.nowinget' }
     Clear-RqmKeys

@@ -10,7 +10,14 @@ function Invoke-RqmArke([string]$Argument) {
     if (-not $p.WaitForExit(15000) -or $p.ExitCode) { Write-RqmLog "arke $Argument`: $($p.ExitCode)" }
 }
 
-function Restore-RqmExplorer { [void](Start-Process $RqmArke '--restore-explorer' -PassThru).WaitForExit(15000) }
+function Restore-RqmExplorer {
+    Start-RqmAsUser $RqmArke '--restore-explorer'
+    Start-Sleep -Milliseconds 500
+    for ($n = 0; $n -lt 150 -and (Get-Process arke -ErrorAction SilentlyContinue); $n++) { Start-Sleep -Milliseconds 100 }
+}
+
+# Gives folders back to Explorer, also for programs run as administrator.
+function Undo-RqmArkeFolders { Restore-RqmExplorer; Invoke-RqmArke '--unregister-elevated' }
 
 function Test-RqmArkeSettings([hashtable]$Settings) {
     $now = Read-RqmJson $RqmArkeSettings
@@ -28,23 +35,24 @@ function Get-RqmArkeRecords([hashtable]$Settings, [object[]]$Previous) {
 
 function Set-RqmArkeSettings([hashtable]$Settings) {
     Stop-RqmArke
+    $had = (Read-RqmJson $RqmArkeSettings).open_folders_in_arke
     $new = $Settings.Clone()
     # Without these a first start shows the welcome page and may take the file for an older format.
     if (-not (Test-Path -LiteralPath $RqmArkeSettings)) { $new.version = 4; $new.onboarding_done = $true }
     Set-RqmJson $RqmArkeSettings $new
     # Programs run as administrator only see this entry. Arke's own settings page would ask for approval to add it.
-    if ($Settings.open_folders_in_arke) { Invoke-RqmArke '--register-elevated' }
+    if ($Settings.open_folders_in_arke) { Invoke-RqmArke '--register-elevated' } elseif ($had) { Undo-RqmArkeFolders }
     Start-RqmArke
 }
 
 function Undo-RqmArkeSettings([object[]]$Records) {
-    if (-not (Test-Path -LiteralPath $RqmArkeSettings)) { return }
+    if (-not (Test-Path -LiteralPath $RqmArkeSettings) -or -not (Test-Path -LiteralPath $RqmArke)) { return }
     Stop-RqmArke
     $data = Read-RqmJson $RqmArkeSettings
     foreach ($r in $Records) {
         if ($r.existed) { $data | Add-Member $r.name $r.oldValue -Force } else { $data.PSObject.Properties.Remove($r.name) }
     }
     Save-RqmJson $RqmArkeSettings $data
-    if (-not $data.open_folders_in_arke) { Restore-RqmExplorer; Invoke-RqmArke '--unregister-elevated' }
+    if (-not $data.open_folders_in_arke) { Undo-RqmArkeFolders }
     Start-RqmArke
 }

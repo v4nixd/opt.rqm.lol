@@ -1,6 +1,6 @@
 $RqmTaskband = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband'
 $RqmPinned = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
-$RqmBackup = "$env:ProgramFiles\Requiem Optimizer\backup"
+$RqmBackup = "$env:ProgramFiles\Requiem Optimizer\backup\$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
 $RqmUnwantedPins = @(
     'MSEdge', 'Microsoft.WindowsStore_8wekyb3d8bbwe!App', 'Microsoft.OutlookForWindows_8wekyb3d8bbwe!Microsoft.OutlookforWindows'
     'Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe!Microsoft.MicrosoftOfficeHub', 'Microsoft.Copilot_8wekyb3d8bbwe!App')
@@ -43,7 +43,11 @@ function Invoke-RqmCustom-taskbar-pins([string]$Action, [object[]]$Records) {
             [pscustomobject]@{ oldValue = $old[0]; oldResolve = $old[1]; newValue = $null }
         }
         'apply' {
-            if (-not $Records[0].newValue -and (Test-Path -LiteralPath $RqmPinned)) {
+            $now = @(Get-RqmTaskband)
+            # A list the person changed since the last run becomes the one to go back to.
+            $fresh = $now[0] -cne $Records[0].newValue
+            if ($Records[0].newValue -and $fresh) { $Records[0].oldValue = $now[0]; $Records[0].oldResolve = $now[1] }
+            if ($fresh -and (Test-Path -LiteralPath $RqmPinned)) {
                 [void](New-Item -ItemType Directory -Force $links -ErrorAction Stop)
                 Get-ChildItem -LiteralPath $RqmPinned -Filter *.lnk | Copy-Item -Destination $links -Force -ErrorAction Stop
             }
@@ -84,12 +88,21 @@ function Invoke-RqmCustom-clean-desktop([string]$Action, [object[]]$Records) {
             }
         }
         'apply' {
-            foreach ($r in $Records | Where-Object from) {
-                if (-not (Test-Path -LiteralPath $r.from)) { continue }
-                [void](New-Item -ItemType Directory -Force (Split-Path $r.to) -ErrorAction Stop)
-                Move-Item -LiteralPath $r.from $r.to -Force -ErrorAction Stop
+            $moved = @()
+            try {
+                foreach ($r in $Records | Where-Object from) {
+                    if (-not (Test-Path -LiteralPath $r.from)) { continue }
+                    [void](New-Item -ItemType Directory -Force (Split-Path $r.to) -ErrorAction Stop)
+                    Move-Item -LiteralPath $r.from $r.to -Force -ErrorAction Stop
+                    $moved += $r
+                }
+                [void](Set-RqmRegistry @($RqmSpotlightIcon) @($Records | Where-Object path))
             }
-            [void](Set-RqmRegistry @($RqmSpotlightIcon) @($Records | Where-Object path))
+            catch {
+                # The runner forgets a step that failed, so nothing may stay in the backup.
+                foreach ($r in $moved) { Move-Item -LiteralPath $r.to $r.from -ErrorAction Continue }
+                throw
+            }
         }
         'undo' {
             $result = Undo-RqmRegistry @($Records | Where-Object path)

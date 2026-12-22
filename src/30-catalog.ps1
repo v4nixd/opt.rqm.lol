@@ -27,6 +27,15 @@ function Test-RqmCatalog([object[]]$Items) {
 # Apps get installed and stay. Everything else can be undone.
 function Test-RqmApp($Item) { $Item.type -in 'winget', 'download', 'drivers' }
 
+# Without winget: leaves out the apps it would install and what is ticked inside them.
+function Select-RqmPossible([object[]]$Items, [hashtable]$Selection, [string[]]$Installed) {
+    $out = @{}
+    foreach ($i in $Items) {
+        $missing = $i.type -eq 'winget' -and -not (Test-RqmInstalled $i $Installed)
+        if ($missing -or ($i.parent -and $out[$i.parent] -and $Selection[$i.id])) { $out[$i.id] = $true } else { $i }
+    }
+}
+
 function Test-RqmInstalled($Item, [string[]]$Installed) {
     if ($Item.type -eq 'download') { Test-RqmDownload $Item.data } elseif ($Item.type -eq 'drivers') { $false } else { -not @($Item.data.packages | Where-Object { $_ -notin $Installed }).Count }
 }

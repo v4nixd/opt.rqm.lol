@@ -1,10 +1,11 @@
 $RqmDriverFolder = 'Requiem Drivers'
 
 # The system disk is wiped by the new Windows, so only another one will do.
+# A stick comes last: it is likely to become the Atlas stick.
 function Get-RqmOtherDrive {
     Get-CimInstance Win32_LogicalDisk -Filter 'DriveType = 2 OR DriveType = 3' |
         Where-Object { $_.DeviceID -ne $env:SystemDrive -and $_.FreeSpace -gt 1GB } |
-        Sort-Object DriveType | Select-Object -First 1 | ForEach-Object { "$($_.DeviceID)\" }
+        Sort-Object DriveType -Descending | Select-Object -First 1 | ForEach-Object { "$($_.DeviceID)\" }
 }
 
 function Export-RqmDriver([string]$Inf, [string]$To) {
