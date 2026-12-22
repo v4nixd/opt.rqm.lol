@@ -118,7 +118,7 @@ Describe 'custom settings' {
     It 'the shipped windows preset matches what was agreed' {
         $w = Get-RqmCatalog $RqmCatalogJson | Where-Object section -eq 'windows'
         ($w | Where-Object { -not $_.default }).id | Should -Be 'w7'
-        $w.Count | Should -Be 18
+        $w.Count | Should -Be 20
         ($w | Where-Object id -eq 'power-plan').defaultLaptop | Should -BeExactly $false
         foreach ($i in $w) { $i.after | Should -BeIn 'none', 'explorer', 'signout', 'reboot' -Because $i.id }
     }

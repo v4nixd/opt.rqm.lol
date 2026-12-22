@@ -11,11 +11,11 @@ function Test-RqmCatalog([object[]]$Items) {
         if ($i.parent -and $i.parent -notin $ids) { "$($i.id): unknown parent $($i.parent)" }
         elseif ($i.parent -and $ids.IndexOf($i.parent) -gt $ids.IndexOf($i.id)) { "$($i.id): parent $($i.parent) must come first" }
         if ($i.section -notin 'before', 'apps', 'mods', 'windows') { "$($i.id): unknown section $($i.section)" }
-        if ($i.type -notin 'winget', 'download', 'windhawk', 'option', 'registry', 'custom') { "$($i.id): unknown type $($i.type)" }
-        foreach ($w in $i.when) { if ($w -notin 'nvidia', 'multimonitor', 'laptop') { "$($i.id): unknown when $w" } }
+        if ($i.type -notin 'winget', 'download', 'windhawk', 'arke', 'option', 'open', 'drivers', 'registry', 'custom') { "$($i.id): unknown type $($i.type)" }
+        foreach ($w in $i.when) { if ($w -notin 'nvidia', 'multimonitor', 'laptop', 'atlas', 'noatlas') { "$($i.id): unknown when $w" } }
         if ($i.type -eq 'winget' -and -not $i.data.packages) { "$($i.id): no packages" }
         if ($i.type -eq 'registry' -and -not $i.data.values) { "$($i.id): no values" }
-        $needed = switch ($i.type) { 'download' { 'url', 'sha256', 'path' } 'windhawk' { 'mod' } 'option' { 'on', 'off' } }
+        $needed = switch ($i.type) { 'download' { 'path'; if ($i.data.repo) { 'asset' } elseif ($i.data.signer) { 'url' } else { 'url', 'sha256' } } 'windhawk' { 'mod' } 'arke' { 'settings' } 'open' { 'urls' } 'option' { 'on', 'off' } }
         foreach ($field in $needed) { if (-not $i.data.$field) { "$($i.id): no $field" } }
         if ($i.type -eq 'option' -and $i.data.needs -and $i.data.needs -notin $ids) { "$($i.id): needs unknown $($i.data.needs)" }
         foreach ($field in 'title', 'desc') {
@@ -25,10 +25,10 @@ function Test-RqmCatalog([object[]]$Items) {
 }
 
 # Apps get installed and stay. Everything else can be undone.
-function Test-RqmApp($Item) { $Item.type -in 'winget', 'download' }
+function Test-RqmApp($Item) { $Item.type -in 'winget', 'download', 'drivers' }
 
 function Test-RqmInstalled($Item, [string[]]$Installed) {
-    if ($Item.type -eq 'download') { Test-RqmDownload $Item.data } else { -not @($Item.data.packages | Where-Object { $_ -notin $Installed }).Count }
+    if ($Item.type -eq 'download') { Test-RqmDownload $Item.data } elseif ($Item.type -eq 'drivers') { $false } else { -not @($Item.data.packages | Where-Object { $_ -notin $Installed }).Count }
 }
 
 function Select-RqmVisible([object[]]$Items, $System) {
@@ -36,6 +36,8 @@ function Select-RqmVisible([object[]]$Items, $System) {
         nvidia       = $System.HasNvidia
         multimonitor = $System.MonitorCount -gt 1
         laptop       = $System.IsLaptop
+        atlas        = $System.IsAtlas
+        noatlas      = -not $System.IsAtlas
     }
     $shown = @{}
     foreach ($i in $Items) {
@@ -44,13 +46,17 @@ function Select-RqmVisible([object[]]$Items, $System) {
     }
 }
 
+function New-RqmDefaults([object[]]$Items, $System) {
+    $defaults = @{}
+    foreach ($i in $Items) { $defaults[$i.id] = [bool]$(if ($System.IsLaptop -and $null -ne $i.defaultLaptop) { $i.defaultLaptop } else { $i.default }) }
+    $defaults
+}
+
 function New-RqmSelection([object[]]$Items, $System, [hashtable]$Saved) {
-    $selection = @{}
+    $selection = New-RqmDefaults $Items $System
     foreach ($i in $Items) {
-        $selection[$i.id] =
-            if ($Saved.ContainsKey($i.id)) { [bool]$Saved[$i.id] }
-            elseif ($System.IsLaptop -and $null -ne $i.defaultLaptop) { [bool]$i.defaultLaptop }
-            else { [bool]$i.default }
+        if ($Saved.ContainsKey($i.id)) { $selection[$i.id] = [bool]$Saved[$i.id] }
+        if ($i.parent -and -not $selection[$i.parent]) { $selection[$i.id] = $false }
     }
     $selection
 }

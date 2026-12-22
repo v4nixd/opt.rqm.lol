@@ -9,6 +9,7 @@
   "key.section": { "ru": "←→ раздел", "en": "←→ section" },
   "key.move": { "ru": "↑↓ выбор", "en": "↑↓ move" },
   "key.toggle": { "ru": "пробел галочка", "en": "space toggle" },
+  "key.open": { "ru": "Enter внутрь", "en": "Enter open" },
   "key.lang": { "ru": "L English", "en": "L Русский" },
   "key.start": { "ru": "S пуск", "en": "S start" },
   "key.quit": { "ru": "Esc выход", "en": "Esc quit" },
@@ -21,6 +22,7 @@
 
   "menu.installed": { "ru": "установлено", "en": "installed" },
   "menu.applied": { "ru": "включено", "en": "applied" },
+  "menu.inside": { "ru": "внутри {0}", "en": "{0} inside" },
   "menu.back": { "ru": "откат", "en": "undo" },
   "menu.modoff": { "ru": "Галочка снята: мод выключится.", "en": "Unchecked: the mod will be switched off." },
   "menu.signout": { "ru": "Заработает после выхода из системы.", "en": "Takes effect after you sign out." },
@@ -90,6 +92,20 @@
   "boot.running": { "ru": "Requiem Optimizer уже открыт в другом окне.", "en": "Requiem Optimizer is already open in another window." },
   "boot.crash": { "ru": "Прога сломалась. Всё, что уже сделано, сохранено.", "en": "Something broke. Everything already done is saved." },
   "boot.close": { "ru": "Enter: закрыть", "en": "Enter: close" },
+
+  "menu.saved": { "ru": "скачано", "en": "saved" },
+  "menu.opened": { "ru": "открывали", "en": "opened" },
+  "menu.device": { "ru": "устройство есть", "en": "device found" },
+  "open.next": { "ru": "Страница открыта. Последнюю кнопку на ней нажми сам.", "en": "The page is open. Press the last button on it yourself." },
+  "drivers.saved": { "ru": "Драйвер лежит на другом диске в папке Requiem Drivers.", "en": "The driver is on another disk, in the Requiem Drivers folder." },
+  "drivers.builtin": { "ru": "Сохранять нечего: драйвер сети уже есть в самой Windows.", "en": "Nothing to save: Windows brings its own network driver." },
+  "err.drive": { "ru": "Диск C сотрётся, а другого нет. Вставь флешку и нажми R.", "en": "Disk C will be wiped and there is no other one. Plug in a USB stick and press R." },
+  "atlas.ok": { "ru": "Этот ПК подходит для Atlas.", "en": "This PC is fit for Atlas." },
+  "atlas.edition": { "ru": "Windows Home не подходит. Нужна Pro, Education или Enterprise.", "en": "Windows Home will not do. Atlas needs Pro, Education or Enterprise." },
+  "atlas.tpm": { "ru": "Не видно TPM 2.0. Включи его в BIOS: PTT или fTPM.", "en": "TPM 2.0 not found. Turn it on in the BIOS: PTT or fTPM." },
+  "atlas.uefi": { "ru": "Windows стоит в режиме Legacy. Для Atlas нужен UEFI.", "en": "Windows runs in Legacy mode. Atlas needs UEFI." },
+  "atlas.space": { "ru": "На диске C свободно меньше 10 ГБ.", "en": "Less than 10 GB free on disk C." },
+  "atlas.power": { "ru": "Подключи зарядку.", "en": "Plug in the charger." },
 
   "state.broken": { "ru": "Файл с прошлыми настройками повреждён. Он сохранён рядом с окончанием .bad, откат старых изменений недоступен.", "en": "The file with earlier settings is damaged. It was kept next to it with .bad at the end, earlier changes cannot be undone." }
 }

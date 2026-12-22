@@ -2,7 +2,7 @@ Describe 'menu frame' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
         $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $true }
-        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $items = @(Select-RqmVisible @(Get-RqmCatalog $RqmCatalogJson) $system)
         function View([hashtable]$With = @{}) {
             $v = New-RqmView $items $system (New-RqmSelection $items $system @{}) 'en' 100 30 $true
             foreach ($k in $With.Keys) { $v.$k = $With[$k] }
@@ -39,7 +39,8 @@ Describe 'menu frame' {
         $t | Should -Not -Match 'Before Atlas'
     }
     It 'scrolls so the cursor stays visible' {
-        $v = View @{ Height = 28; Cursor = 20 }
+        $v = View @{ Height = 28 }
+        $v.Cursor = @(Get-RqmSectionItems $v).id.IndexOf('steelseries')
         $t = Text (Format-RqmFrame $v)
         $t | Should -Match 'SteelSeries GG'
         $v.Height = 28; $v.Section = 'windows'; $v.Cursor = 0
@@ -54,14 +55,13 @@ Describe 'menu frame' {
         Text (Format-RqmFrame (View @{ Cursor = 1; Lang = 'ru' })) | Should -Not -Match 'Voice, chat'
     }
     It 'marks what is already installed' {
-        Text (Format-RqmFrame (View @{ Installed = @('Valve.Steam') })) | Should -Match 'Steam\s+installed'
+        Text (Format-RqmFrame (View @{ Installed = @('Valve.Steam') })) | Should -Match 'Steam.*installed'
     }
     It 'the summary counts and warns about a restart' {
         $v = View @{ Screen = 'summary' }
         $v.Plan = @(New-RqmPlan $items $v.Selection ([pscustomobject]@{ Applied = @{} }) @())
         $t = Text (Format-RqmFrame $v)
-        $t | Should -Match 'Install: 11'
-        $t | Should -Match 'Change: 24'
+        foreach ($a in @('Install', 'install'), @('Change', 'apply')) { $t | Should -Match "$($a[0]): $(@($v.Plan | Where-Object Action -eq $a[1]).Count)\s" }
         $t | Should -Match 'restart'
         $t | Should -Match 'license'
         $v.Plan = @($v.Plan | Where-Object Action -eq 'apply')
@@ -83,7 +83,7 @@ Describe 'menu frame' {
     }
     It 'every text the menu uses exists' {
         $keys = [regex]::Matches((Get-ChildItem "$PSScriptRoot/../src" -Filter *.ps1 | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n",
-            "'((?:section|key|menu|sum|run|undo|res|state|boot|small|err)\.[a-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+            "'((?:section|key|menu|sum|run|undo|res|state|boot|small|err|open|drivers|atlas)\.[a-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
         $keys.Count | Should -BeGreaterThan 15
         foreach ($k in $keys) { Get-RqmText $k 'en' | Should -Not -Be $k -Because 'it must be in strings.json' }
     }
@@ -93,21 +93,27 @@ Describe 'the mods section' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
         $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $true }
-        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $items = @(Select-RqmVisible @(Get-RqmCatalog $RqmCatalogJson) $system)
         function Text { ((Format-RqmFrame $v) -join "`n") -replace "$([char]27)\[[0-9;]*m" }
     }
     BeforeEach { $v = New-RqmView $items $system (New-RqmSelection $items $system @{}) 'en' 100 40 $true; $v.Section = 'mods' }
     It 'indents a mod under Windhawk and an option under its mod' {
+        $v.Open['mod-tray'] = $true
         $lines = (Text) -split "`n"
         $at = foreach ($t in 'Windhawk', 'Clean tray', 'Hide battery') { (@($lines | Where-Object { $_ -match "\[.\] $t" })[0]).IndexOf('[') }
         $at[1] - $at[0] | Should -Be 4
         $at[2] - $at[1] | Should -Be 4
+    }
+    It 'says how much is inside a closed item' {
+        Text | Should -Match 'Clean tray.*4 inside'
+        $v.Open['mod-tray'] = $true
+        Text | Should -Not -Match '4 inside'
     }
     It 'says that an unchecked mod will be switched off' {
         $v.Applied = @{ 'mod-click' = @() }
         $v.Selection['mod-click'] = $false
         $v.Cursor = 1
         Text | Should -Match 'the mod will be switched off'
-        Text | Should -Match 'Middle click to close\s+undo'
+        Text | Should -Match 'Middle click to close.*undo'
     }
 }

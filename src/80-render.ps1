@@ -15,7 +15,7 @@ function New-RqmView([object[]]$Items, $System, [hashtable]$Selection, [string]$
     [pscustomobject]@{
         Screen = 'menu'; Width = $Width; Height = $Height; Lang = $Lang; Color = $Color
         Items = $Items; System = $System; Selection = $Selection
-        Section = $Items[0].section; Cursor = 0
+        Section = $Items[0].section; Cursor = 0; Open = @{ windhawk = $true }
         Installed = @(); Applied = @{}; Notice = $null
         Plan = @(); Results = @(); Step = 0; Tick = 0; Stop = $null; LogPath = $null; NoWinget = $false
         Now = 0.0; RunStart = 0.0; Stage = New-RqmStage 'find' 0; Part = 0.0; Shown = 0.0; Scanning = $false
@@ -28,16 +28,24 @@ function Get-RqmSections($View) {
     foreach ($s in 'before', 'apps', 'mods', 'windows') { if (@($View.Items | Where-Object section -eq $s).Count) { $s } }
 }
 
-function Get-RqmSectionItems($View) { $View.Items | Where-Object section -eq $View.Section }
+# Items inside a closed one are left out.
+function Get-RqmSectionItems($View) {
+    $shown = @{}
+    foreach ($i in $View.Items | Where-Object section -eq $View.Section) {
+        if (-not $i.parent -or ($shown[$i.parent] -and $View.Open[$i.parent])) { $shown[$i.id] = $true; $i }
+    }
+}
 
 function Split-RqmText([string]$Text, [int]$Width) {
-    $line = ''
-    foreach ($word in $Text -split '\s+' | Where-Object { $_ }) {
-        if ($line -and $line.Length + 1 + $word.Length -gt $Width) { $line; $line = '' }
-        while ($word.Length -gt $Width) { $word.Substring(0, $Width); $word = $word.Substring($Width) }
-        $line = if ($line) { "$line $word" } else { $word }
+    foreach ($paragraph in $Text -split "`n") {
+        $line = ''
+        foreach ($word in $paragraph -split '\s+' | Where-Object { $_ }) {
+            if ($line -and $line.Length + 1 + $word.Length -gt $Width) { $line; $line = '' }
+            while ($word.Length -gt $Width) { $word.Substring(0, $Width); $word = $word.Substring($Width) }
+            $line = if ($line) { "$line $word" } else { $word }
+        }
+        if ($line) { $line }
     }
-    if ($line) { $line }
 }
 
 # Cuts or pads to an exact width. Must run before colors are added.
@@ -95,6 +103,27 @@ function New-RqmLines([string]$Text, [string]$Color, [int]$Width) {
     foreach ($l in Split-RqmText $Text ([Math]::Max(10, [Math]::Min(70, $Width)))) { [pscustomobject]@{ Text = $l; Color = $Color } }
 }
 
+# The right side of the menu: what the item under the cursor is.
+function Format-RqmMenuText($View, [int]$Width) {
+    $lang = $View.Lang
+    $item = @(Get-RqmSectionItems $View)[$View.Cursor]
+    $gap = [pscustomobject]@{ Text = ''; Color = 'text' }
+    if ($View.Notice) { New-RqmLines (Get-RqmText $View.Notice $lang) 'warn' $Width; $gap }
+    New-RqmLines $item.title.$lang 'accent' $Width
+    $gap
+    if ($item.checks) {
+        $bad = @(Get-RqmAtlasChecks $View.System | Where-Object { -not $_.Ok })
+        if (-not $bad) { New-RqmLines (Get-RqmText 'atlas.ok' $lang) 'good' $Width }
+        foreach ($c in $bad) { New-RqmLines (Get-RqmText $c.Key $lang) 'bad' $Width }
+        $gap
+    }
+    New-RqmLines $item.desc.$lang 'text' $Width
+    if ($item.after -in 'signout', 'reboot') { $gap; New-RqmLines (Get-RqmText "menu.$($item.after)" $lang) 'muted' $Width }
+    if ($View.Selection[$item.id]) { return }
+    if (Test-RqmApp $item) { if (Test-RqmInstalled $item $View.Installed) { $gap; New-RqmLines (Get-RqmText 'menu.stays' $lang) 'muted' $Width } }
+    elseif ($item.type -ne 'open' -and $View.Applied.ContainsKey($item.id)) { $gap; New-RqmLines (Get-RqmText $(if ($item.type -eq 'windhawk') { 'menu.modoff' } else { 'menu.undo' }) $lang) 'warn' $Width }
+}
+
 function Format-RqmMenu($View, [int]$Width, [int]$Height) {
     $lang = $View.Lang
     $items = @(Get-RqmSectionItems $View)
@@ -103,27 +132,22 @@ function Format-RqmMenu($View, [int]$Width, [int]$Height) {
         $on = $View.Selection[$i.id]
         $app = Test-RqmApp $i
         $ready = if ($app) { Test-RqmInstalled $i $View.Installed } else { $View.Applied.ContainsKey($i.id) }
-        $note = if (-not $ready) { '' } elseif ($app) { Get-RqmText 'menu.installed' $lang } elseif ($on) { Get-RqmText 'menu.applied' $lang } else { Get-RqmText 'menu.back' $lang }
+        $note =
+            if (-not $ready) { if ($i.vendor -and $i.vendor -in $View.System.Vendors) { 'menu.device' } }
+            elseif ($i.type -eq 'open') { 'menu.opened' }
+            elseif ($app) { if ($i.data.save) { 'menu.saved' } else { 'menu.installed' } }
+            elseif ($on) { 'menu.applied' } else { 'menu.back' }
+        $note = if ($note) { Get-RqmText $note $lang } else { '' }
         $depth[$i.id] = if ($i.parent) { $depth[$i.parent] + 1 } else { 0 }
+        $count = if ($View.Open[$i.id]) { 0 } else { @($View.Items | Where-Object parent -eq $i.id).Count }
+        $inside = if ($count) { " $($RqmGlyph.dot) $((Get-RqmText 'menu.inside' $lang) -f $count)" } else { '' }
         $indent = '    ' * $depth[$i.id]
         $color = if ($on) { 'accent' } else { 'muted' }
         $mark = if ($on) { $RqmGlyph.box } else { ' ' }
-        [pscustomobject]@{ Mark = "$indent[$mark] "; Text = $i.title.$lang; Note = $note; Color = $color }
+        [pscustomobject]@{ Mark = "$indent[$mark] "; Text = "$($i.title.$lang)$inside"; Note = $note; Color = $color }
     }
     $rest = $Width - [Math]::Min(48, [int][Math]::Floor($Width * 0.52)) - 3
-    $gap = [pscustomobject]@{ Text = ''; Color = 'text' }
-    $item = $items[$View.Cursor]
-    $right = @(
-        if ($View.Notice) { New-RqmLines (Get-RqmText $View.Notice $lang) 'warn' $rest; $gap }
-        New-RqmLines $item.title.$lang 'accent' $rest
-        $gap
-        New-RqmLines $item.desc.$lang 'text' $rest
-        if ($item.after -in 'signout', 'reboot') { $gap; New-RqmLines (Get-RqmText "menu.$($item.after)" $lang) 'muted' $rest }
-        if (-not $View.Selection[$item.id]) {
-            if ($View.Applied.ContainsKey($item.id) -and -not (Test-RqmApp $item)) { $gap; New-RqmLines (Get-RqmText $(if ($item.type -eq 'windhawk') { 'menu.modoff' } else { 'menu.undo' }) $lang) 'warn' $rest }
-            elseif (@($rows)[$View.Cursor].Note) { $gap; New-RqmLines (Get-RqmText 'menu.stays' $lang) 'muted' $rest }
-        }
-    )
+    $right = @(Format-RqmMenuText $View $rest)
     Format-RqmColumns @($rows) $View.Cursor $right $Width $Height
 }
 
@@ -247,7 +271,7 @@ function Format-RqmFrame($View) {
             'result' { Format-RqmResult $View $inner $body }
         })
     $keys = switch ($View.Screen) {
-        'menu' { 'key.section', 'key.move', 'key.toggle', 'key.start', 'key.lang', 'key.quit' }
+        'menu' { 'key.section', 'key.move', 'key.toggle', 'key.open', 'key.start', 'key.lang', 'key.quit' }
         'summary' { 'key.confirm', 'key.back' }
         'checking' { 'key.wait' }
         'progress' { 'key.stop' }

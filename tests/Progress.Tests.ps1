@@ -97,7 +97,7 @@ Describe 'the progress screen' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
         $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $false }
-        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $items = @(Get-RqmCatalog $RqmCatalogJson | Where-Object { $_.section -ne 'before' -and -not $_.parent })
         function Text($frame) { ($frame -join "`n") -replace "$([char]27)\[[0-9;]*m" }
     }
     BeforeEach {

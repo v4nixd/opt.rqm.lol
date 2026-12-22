@@ -61,7 +61,15 @@ function Step-RqmApp($View, [ConsoleKeyInfo]$Key) {
         }
         'Spacebar' {
             $id = $items[$View.Cursor].id
-            Set-RqmSelection $View.Selection $View.Items $id (-not $View.Selection[$id]) (New-RqmSelection $View.Items $View.System @{})
+            Set-RqmSelection $View.Selection $View.Items $id (-not $View.Selection[$id]) (New-RqmDefaults $View.Items $View.System)
+        }
+        'Enter' {
+            $item = $items[$View.Cursor]
+            if ($View.Items.parent -contains $item.id) { $View.Open[$item.id] = -not $View.Open[$item.id] }
+            elseif ($item.parent) {
+                $View.Open[$item.parent] = $false
+                $View.Cursor = @($items.id).IndexOf($item.parent)
+            }
         }
         'S' { return 'plan' }
     }
@@ -220,6 +228,9 @@ function Invoke-RqmRun($View, $State, [string]$StatePath, [object[]]$Plan) {
     Clear-RqmKeys
 }
 
+# What comes before Atlas and what comes after it are separate runs.
+function Select-RqmStart($View) { $View.Items | Where-Object { ($_.section -eq 'before') -eq ($View.Section -eq 'before') } }
+
 # From the menu to the summary: checks winget and what is installed, then builds the plan.
 function Invoke-RqmPrepare($View, $State, $Scan) {
     $View.Notice = $null
@@ -228,7 +239,7 @@ function Invoke-RqmPrepare($View, $State, $Scan) {
     $View.Now = $View.RunStart = Get-RqmNow
     Show-RqmFrame $View
     $RqmTick = { Step-RqmLive $View }
-    $wantsApps = @($View.Items | Where-Object { $_.type -eq 'winget' -and $View.Selection[$_.id] }).Count
+    $wantsApps = @(Select-RqmStart $View | Where-Object { $_.type -eq 'winget' -and $View.Selection[$_.id] }).Count
     $View.NoWinget = [bool]($wantsApps -and -not (Initialize-RqmWinget))
     if (-not $Scan) { $Scan = Start-RqmScan }
     if ($Scan) {
@@ -237,7 +248,7 @@ function Invoke-RqmPrepare($View, $State, $Scan) {
         $View.Installed = @(Read-RqmScan $Scan)
     }
     $View.Screen = 'menu'
-    $items = @($View.Items | Where-Object { -not $View.NoWinget -or $_.type -ne 'winget' })
+    $items = @(Select-RqmStart $View | Where-Object { -not $View.NoWinget -or $_.type -ne 'winget' })
     Set-RqmViewPlan $View @(New-RqmPlan $items $View.Selection $State $View.Installed)
     if ($View.NoWinget -and $View.Screen -eq 'menu') { $View.Notice = 'menu.nowinget' }
     Clear-RqmKeys

@@ -19,9 +19,12 @@ Describe 'catalog' {
         Test-RqmCatalog $items | Should -BeNullOrEmpty
     }
     It 'the shipped preset matches what was agreed' {
-        $items = Get-RqmCatalog $RqmCatalogJson | Where-Object section -eq 'apps'
+        $items = Get-RqmCatalog $RqmCatalogJson | Where-Object { $_.section -eq 'apps' -and -not $_.parent }
         ($items | Where-Object default).id | Sort-Object | Should -Be @(
-            'archivers', 'discord', 'eartrumpet', 'fileconverter', 'helium', 'lightshot', 'steam', 'translucenttb', 'vcredist', 'wiztree')
+            'archivers', 'arke', 'ayugram', 'batteryhub', 'discord', 'eartrumpet', 'eclean', 'fileconverter', 'helium', 'lightshot', 'nvidia', 'steam', 'translucenttb', 'vcredist', 'wiztree')
+        $inside = Get-RqmCatalog $RqmCatalogJson | Where-Object { $_.section -eq 'apps' -and $_.parent }
+        ($inside | Where-Object { -not $_.default }).id | Sort-Object | Should -Be @(
+            'ayugram-auto', 'discord-auto', 'helium-7tv', 'helium-linguist', 'helium-sponsorblock', 'helium-steamdb', 'obs', 'steam-auto')
     }
     It 'every mod option belongs to a mod and changes the same settings on and off' {
         $all = @(Get-RqmCatalog $RqmCatalogJson)

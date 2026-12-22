@@ -48,8 +48,15 @@ function Receive-RqmFile([string]$Url, [string]$Path) {
     }
 }
 
-function Save-RqmDownload([string]$Url, [string]$Path, [string]$Sha256) {
+function Test-RqmSigner([string]$Path, [string]$Signer) {
+    $s = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notlike "CN=$Signer,*") { throw "hash mismatch: $Path is signed by $($s.SignerCertificate.Subject), $($s.Status)" }
+}
+
+# A file without a fixed version has no known hash, so its maker's signature is checked instead.
+function Save-RqmDownload([string]$Url, [string]$Path, [string]$Sha256, [string]$Signer) {
     Receive-RqmFile $Url $Path
+    if ($Signer) { Test-RqmSigner $Path $Signer; return }
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Sha256) {
         Remove-Item -LiteralPath $Path
         throw "hash mismatch: $Url"
@@ -164,24 +171,6 @@ function Install-RqmPackage([string]$PackageId, [string]$Location, [switch]$X86)
         '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity') + $where)
     [pscustomobject]@{ Ok = $r.Code -eq 0; Code = $r.Code; Message = 'winget 0x{0:X8}' -f $r.Code }
 }
-
-# For apps winget does not have: a fixed file from a fixed address.
-function Install-RqmDownload($Data) {
-    $dir = Join-Path $RqmDownloads ([guid]::NewGuid())
-    [void](New-Item -ItemType Directory -Force $dir)
-    try {
-        $file = Join-Path $dir ([uri]$Data.url).Segments[-1]
-        try { Save-RqmDownload $Data.url $file $Data.sha256 }
-        catch { throw "$(if ("$_" -like 'hash mismatch*') { 'err.hash' } else { 'err.network' })|$_" }
-        $p = Start-Process $file -ArgumentList $Data.arguments -PassThru -ErrorAction Stop
-        Wait-RqmProcess $p 'install'
-        Write-RqmLog "$($Data.url) -> $($p.ExitCode)"
-        if (-not (Test-RqmDownload $Data)) { throw "err.notfound|$($Data.url): $($p.ExitCode)" }
-    }
-    finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
-}
-
-function Test-RqmDownload($Data) { Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($Data.path)) }
 
 function Test-RqmPackage([string]$PackageId) {
     (Invoke-RqmWinget @('list', '--id', $PackageId, '-e', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')).Code -eq 0

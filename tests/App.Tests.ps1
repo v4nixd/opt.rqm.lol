@@ -2,13 +2,40 @@ Describe 'controls' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
         $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $true }
-        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $items = @(Select-RqmVisible @(Get-RqmCatalog $RqmCatalogJson) $system)
         # The character is always a Cyrillic one: only the key itself may matter.
         function Press([string]$Key, [switch]$Ctrl) { Step-RqmApp $v (New-Object ConsoleKeyInfo ([char]0x044B), ([ConsoleKey]$Key), $false, $false, ([bool]$Ctrl)) }
         $step = [pscustomobject]@{ Item = $items[0]; Action = 'install' }
         function Result($status) { [pscustomobject]@{ Id = 'steam'; Status = $status; Message = $null; After = $null } }
     }
-    BeforeEach { $v = New-RqmView $items $system (New-RqmSelection $items $system @{}) 'ru' 100 30 $true }
+    BeforeEach {
+        $v = New-RqmView $items $system (New-RqmSelection $items $system @{}) 'ru' 100 30 $true
+        $last = @(Get-RqmSectionItems $v).Count - 1
+    }
+
+    It 'enter opens and closes what is inside an item' {
+        $ids = { @(Get-RqmSectionItems $v).id }
+        & $ids | Should -Not -Contain 'millennium'
+        Press Enter
+        & $ids | Should -Contain 'millennium'
+        & $ids | Should -Not -Contain 'millennium-theme'
+        $v.Cursor = (& $ids).IndexOf('millennium')
+        Press Enter
+        & $ids | Should -Contain 'millennium-theme'
+        $v.Cursor = (& $ids).IndexOf('millennium-theme')
+        Press Enter
+        & $ids | Should -Not -Contain 'millennium-theme'
+        (& $ids)[$v.Cursor] | Should -Be 'millennium'
+        $v.Cursor = 0
+        Press Enter
+        & $ids | Should -Not -Contain 'millennium'
+    }
+    It 'enter on an item with nothing inside does nothing' {
+        $v.Cursor = @(Get-RqmSectionItems $v).id.IndexOf('wiztree')
+        $before = $v.Cursor
+        Press Enter | Should -Be 'none'
+        $v.Cursor | Should -Be $before
+    }
 
     It 'right and left go round the sections and reset the cursor' {
         $v.Cursor = 5
@@ -18,11 +45,11 @@ Describe 'controls' {
         Press LeftArrow; $v.Section | Should -Be 'windows'
     }
     It 'up and down go round the list' {
-        Press UpArrow; $v.Cursor | Should -Be 20
+        Press UpArrow; $v.Cursor | Should -Be $last
         Press DownArrow; $v.Cursor | Should -Be 0
     }
     It 'home and end jump' {
-        Press End; $v.Cursor | Should -Be 20
+        Press End; $v.Cursor | Should -Be $last
         Press Home; $v.Cursor | Should -Be 0
     }
     It 'space toggles the item under the cursor' {
@@ -88,7 +115,7 @@ Describe 'before the summary' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
         $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $true }
-        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $items = @(Select-RqmVisible @(Get-RqmCatalog $RqmCatalogJson) $system)
         $state = [pscustomobject]@{ Lang = 'en'; Selection = @{}; Applied = @{}; Warning = $null }
     }
     BeforeEach {
@@ -121,7 +148,7 @@ Describe 'before the summary' {
     }
     It 'without winget and without settings it stays in the menu with the reason' {
         Mock Initialize-RqmWinget { $false }
-        foreach ($i in $items | Where-Object section -ne 'apps') { $v.Selection[$i.id] = $false }
+        foreach ($i in $items | Where-Object type -ne 'winget') { $v.Selection[$i.id] = $false }
         Invoke-RqmPrepare $v $state $null
         $v.Screen | Should -Be 'menu'
         $v.Notice | Should -Be 'menu.nowinget'
