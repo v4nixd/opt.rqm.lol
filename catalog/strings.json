@@ -2,5 +2,56 @@
   "section.before": { "ru": "До Atlas", "en": "Before Atlas" },
   "section.apps": { "ru": "Программы", "en": "Apps" },
   "section.mods": { "ru": "Моды", "en": "Mods" },
-  "section.windows": { "ru": "Windows", "en": "Windows" }
+  "section.windows": { "ru": "Windows", "en": "Windows" },
+
+  "small.window": { "ru": "Увеличь окно хотя бы до 90×28", "en": "Make the window at least 90×28" },
+
+  "key.section": { "ru": "←→ раздел", "en": "←→ section" },
+  "key.move": { "ru": "↑↓ выбор", "en": "↑↓ move" },
+  "key.toggle": { "ru": "пробел галочка", "en": "space toggle" },
+  "key.lang": { "ru": "L English", "en": "L Русский" },
+  "key.start": { "ru": "S пуск", "en": "S start" },
+  "key.quit": { "ru": "Esc выход", "en": "Esc quit" },
+  "key.back": { "ru": "Esc назад", "en": "Esc back" },
+  "key.confirm": { "ru": "Enter начать", "en": "Enter begin" },
+  "key.menu": { "ru": "Enter в меню", "en": "Enter to menu" },
+  "key.retry": { "ru": "R повторить ошибки", "en": "R retry errors" },
+  "key.stop": { "ru": "Ctrl+C остановить после текущего пункта", "en": "Ctrl+C stop after the current item" },
+
+  "menu.installed": { "ru": "установлено", "en": "installed" },
+  "menu.applied": { "ru": "включено", "en": "applied" },
+  "menu.signout": { "ru": "Заработает после выхода из системы.", "en": "Takes effect after you sign out." },
+  "menu.reboot": { "ru": "Заработает после перезагрузки.", "en": "Takes effect after a restart." },
+  "menu.undo": { "ru": "Галочка снята: старое значение вернётся.", "en": "Unchecked: the old value will be restored." },
+  "menu.stays": { "ru": "Программа останется. Удалить её можно через Windows.", "en": "The app stays. You can remove it in Windows." },
+  "menu.nothing": { "ru": "Нечего делать: всё выбранное уже готово.", "en": "Nothing to do: everything you chose is already in place." },
+  "menu.checking": { "ru": "Смотрю, что уже установлено…", "en": "Checking what is already installed…" },
+  "menu.nowinget": { "ru": "Не получилось подготовить winget, установщик Microsoft. Проверь интернет и попробуй ещё раз.", "en": "Could not set up winget, the Microsoft installer. Check your internet and try again." },
+
+  "sum.title": { "ru": "Проверь перед пуском", "en": "Check before you start" },
+  "sum.install": { "ru": "Установить", "en": "Install" },
+  "sum.apply": { "ru": "Изменить", "en": "Change" },
+  "sum.undo": { "ru": "Вернуть как было", "en": "Restore" },
+  "sum.explorer": { "ru": "Панель задач моргнёт в конце, открытые папки закроются.", "en": "The taskbar will blink at the end and open folders will close." },
+  "sum.signout": { "ru": "Для части настроек нужно выйти из системы.", "en": "Some settings need you to sign out." },
+  "sum.reboot": { "ru": "Для части настроек нужна перезагрузка. Сама прога ПК не перезагрузит.", "en": "Some settings need a restart. This app will not restart your PC by itself." },
+
+  "run.title": { "ru": "Идёт установка", "en": "Working" },
+  "run.wait": { "ru": "Можно отойти. Окно не закрывай.", "en": "You can step away. Keep this window open." },
+  "run.confirm": { "ru": "Остановить? Нажми Ctrl+C ещё раз. Любая другая клавиша: продолжить.", "en": "Stop? Press Ctrl+C again. Any other key: keep going." },
+  "run.stopping": { "ru": "Остановлюсь после текущего пункта.", "en": "Stopping after the current item." },
+  "run.stopped": { "ru": "остановлено", "en": "stopped" },
+  "run.parent": { "ru": "не встала программа, от которой это зависит", "en": "the app this depends on failed" },
+  "undo.kept": { "ru": "Ты менял эту настройку сам, оставил как есть.", "en": "You changed this setting yourself, so it was left alone." },
+
+  "res.title": { "ru": "Итог", "en": "Result" },
+  "res.done": { "ru": "Готово", "en": "Done" },
+  "res.skipped": { "ru": "Пропущено", "en": "Skipped" },
+  "res.error": { "ru": "Ошибки", "en": "Errors" },
+  "res.one.done": { "ru": "готово", "en": "done" },
+  "res.one.skipped": { "ru": "пропущено", "en": "skipped" },
+  "res.one.error": { "ru": "ошибка", "en": "error" },
+  "res.log": { "ru": "Журнал", "en": "Log" },
+
+  "state.broken": { "ru": "Файл с прошлыми настройками повреждён. Он сохранён рядом как state.json.bad, откат старых изменений недоступен.", "en": "The file with earlier settings is damaged. It was kept as state.json.bad, earlier changes cannot be undone." }
 }

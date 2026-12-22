@@ -1,0 +1,265 @@
+$RqmMinWidth = 90
+$RqmMinHeight = 28
+$RqmPalette = @{
+    back = '10;10;10'; text = '217;217;217'; muted = '138;138;144'; border = '69;69;74'; row = '71;71;71'
+    accent = '128;203;196'; good = '163;198;121'; warn = '213;176;95'; bad = '200;94;96'; link = '110;186;215'
+}
+$RqmStatusColor = @{ done = 'good'; error = 'bad'; skipped = 'muted' }
+$RqmGlyph = @{}
+foreach ($g in @{
+        h = 0x2500; v = 0x2502; tl = 0x256D; tr = 0x256E; bl = 0x2570; br = 0x256F; ml = 0x251C; mr = 0x2524
+        thick = 0x2501; thumb = 0x2503; box = 0x25A0; pointer = 0x203A; dots = 0x2026; dot = 0x00B7; full = 0x2588; empty = 0x2591
+    }.GetEnumerator()) { $RqmGlyph[$g.Key] = [string][char]$g.Value }
+
+function New-RqmView([object[]]$Items, $System, [hashtable]$Selection, [string]$Lang, [int]$Width, [int]$Height, [bool]$Color) {
+    [pscustomobject]@{
+        Screen = 'menu'; Width = $Width; Height = $Height; Lang = $Lang; Color = $Color
+        Items = $Items; System = $System; Selection = $Selection
+        Section = $Items[0].section; Cursor = 0
+        Installed = @(); Applied = @{}; Notice = $null
+        Plan = @(); Results = @(); Step = 0; Tick = 0; Stop = $null; LogPath = $null
+    }
+}
+
+function Get-RqmVisibleLength([string]$Text) { ($Text -replace "$([char]27)\[[0-9;]*m").Length }
+
+function Get-RqmSections($View) {
+    foreach ($s in 'before', 'apps', 'mods', 'windows') { if (@($View.Items | Where-Object section -eq $s).Count) { $s } }
+}
+
+function Get-RqmSectionItems($View) { $View.Items | Where-Object section -eq $View.Section }
+
+function Split-RqmText([string]$Text, [int]$Width) {
+    $line = ''
+    foreach ($word in $Text -split '\s+' | Where-Object { $_ }) {
+        if ($line -and $line.Length + 1 + $word.Length -gt $Width) { $line; $line = '' }
+        while ($word.Length -gt $Width) { $word.Substring(0, $Width); $word = $word.Substring($Width) }
+        $line = if ($line) { "$line $word" } else { $word }
+    }
+    if ($line) { $line }
+}
+
+# Cuts or pads to an exact width. Must run before colors are added.
+function Format-RqmCell([string]$Text, [int]$Width) {
+    if ($Width -le 0) { return '' }
+    if ($Text.Length -le $Width) { return $Text.PadRight($Width) }
+    if ($Width -eq 1) { return $Text.Substring(0, 1) }
+    $Text.Substring(0, $Width - 1) + $RqmGlyph.dots
+}
+
+function Add-RqmColor([string]$Text, [string]$Name) {
+    if (-not $script:RqmUseColor) { return $Text }
+    $e = [char]27
+    "$e[38;2;$($RqmPalette[$Name])m$Text$e[38;2;$($RqmPalette.text)m"
+}
+
+function Add-RqmRowColor([string]$Text) {
+    if (-not $script:RqmUseColor) { return $Text }
+    $e = [char]27
+    "$e[48;2;$($RqmPalette.row)m$Text$e[48;2;$($RqmPalette.back)m"
+}
+
+function Format-RqmStatus([string]$Status, [string]$Lang) {
+    Add-RqmColor (Get-RqmText "res.one.$Status" $Lang) $RqmStatusColor[$Status]
+}
+
+# Two columns: a scrolling list on the left, wrapped text on the right.
+# Rows are { Mark; Text; Note; Color }, right lines are { Text; Color }.
+function Format-RqmColumns([object[]]$Rows, [int]$Cursor, [object[]]$Right, [int]$Width, [int]$Height) {
+    $left = [Math]::Min(48, [int][Math]::Floor($Width * 0.52))
+    $rest = $Width - $left - 3
+    $top = [Math]::Max(0, [Math]::Min($Cursor - [int][Math]::Floor($Height / 2), $Rows.Count - $Height))
+    $scrolls = $Rows.Count -gt $Height
+    $thumbSize = if ($scrolls) { [Math]::Max(1, [int]($Height * $Height / $Rows.Count)) }
+    $thumbTop = if ($scrolls) { [int](($Height - $thumbSize) * $top / ($Rows.Count - $Height)) }
+    for ($n = 0; $n -lt $Height; $n++) {
+        $cell = ' ' * $left
+        if ($top + $n -lt $Rows.Count) {
+            $row = $Rows[$top + $n]
+            $here = $top + $n -eq $Cursor
+            $pointer = if ($here) { $RqmGlyph.pointer } else { ' ' }
+            $room = $left - $row.Mark.Length - $row.Note.Length - 3
+            $cell = (Add-RqmColor "$pointer " 'accent') + (Add-RqmColor $row.Mark $row.Color) + (Format-RqmCell $row.Text $room) +
+                ' ' + (Add-RqmColor $row.Note $row.Color)
+            if ($here) { $cell = Add-RqmRowColor $cell }
+        }
+        $bar = Add-RqmColor $RqmGlyph.v 'border'
+        if ($scrolls -and $n -ge $thumbTop -and $n -lt $thumbTop + $thumbSize) { $bar = Add-RqmColor $RqmGlyph.thumb 'muted' }
+        $side = if ($n -lt $Right.Count) { Add-RqmColor (Format-RqmCell $Right[$n].Text $rest) $Right[$n].Color } else { ' ' * $rest }
+        "$cell $bar $side"
+    }
+}
+
+function New-RqmLines([string]$Text, [string]$Color, [int]$Width) {
+    foreach ($l in Split-RqmText $Text ([Math]::Max(10, [Math]::Min(70, $Width)))) { [pscustomobject]@{ Text = $l; Color = $Color } }
+}
+
+function Format-RqmMenu($View, [int]$Width, [int]$Height) {
+    $lang = $View.Lang
+    $items = @(Get-RqmSectionItems $View)
+    $rows = foreach ($i in $items) {
+        $on = $View.Selection[$i.id]
+        $ready = if ($i.type -eq 'winget') { -not @($i.data.packages | Where-Object { $_ -notin $View.Installed }).Count } else { $View.Applied.ContainsKey($i.id) }
+        $note = if (-not $ready) { '' } elseif ($i.type -eq 'winget') { Get-RqmText 'menu.installed' $lang } else { Get-RqmText 'menu.applied' $lang }
+        $indent = if ($i.parent) { '    ' } else { '' }
+        $color = if ($on) { 'accent' } else { 'muted' }
+        $mark = if ($on) { $RqmGlyph.box } else { ' ' }
+        [pscustomobject]@{ Mark = "$indent[$mark] "; Text = $i.title.$lang; Note = $note; Color = $color }
+    }
+    $rest = $Width - [Math]::Min(48, [int][Math]::Floor($Width * 0.52)) - 3
+    $gap = [pscustomobject]@{ Text = ''; Color = 'text' }
+    $item = $items[$View.Cursor]
+    $right = @(
+        if ($View.Notice) { New-RqmLines (Get-RqmText $View.Notice $lang) 'warn' $rest; $gap }
+        New-RqmLines $item.title.$lang 'accent' $rest
+        $gap
+        New-RqmLines $item.desc.$lang 'text' $rest
+        if ($item.after -in 'signout', 'reboot') { $gap; New-RqmLines (Get-RqmText "menu.$($item.after)" $lang) 'muted' $rest }
+        if (-not $View.Selection[$item.id]) {
+            if ($View.Applied.ContainsKey($item.id) -and $item.type -ne 'winget') { $gap; New-RqmLines (Get-RqmText 'menu.undo' $lang) 'warn' $rest }
+            elseif (@($rows)[$View.Cursor].Note) { $gap; New-RqmLines (Get-RqmText 'menu.stays' $lang) 'muted' $rest }
+        }
+    )
+    Format-RqmColumns @($rows) $View.Cursor $right $Width $Height
+}
+
+function Format-RqmSummary($View, [int]$Width) {
+    $lang = $View.Lang
+    Add-RqmColor (Format-RqmCell (Get-RqmText 'sum.title' $lang) $Width) 'accent'
+    ''
+    foreach ($action in 'install', 'apply', 'undo') {
+        $steps = @($View.Plan | Where-Object Action -eq $action)
+        if (-not $steps) { continue }
+        Format-RqmCell "$(Get-RqmText "sum.$action" $lang): $($steps.Count)" $Width
+        foreach ($l in Split-RqmText (($steps | ForEach-Object { $_.Item.title.$lang }) -join ', ') ($Width - 2)) { Add-RqmColor (Format-RqmCell "  $l" $Width) 'muted' }
+        ''
+    }
+    $after = @($View.Plan | ForEach-Object { $_.Item.after })
+    foreach ($a in 'explorer', 'signout', 'reboot') {
+        if ($a -in $after) { foreach ($l in Split-RqmText (Get-RqmText "sum.$a" $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
+    }
+}
+
+function Format-RqmProgress($View, [int]$Width, [int]$Height) {
+    $lang = $View.Lang
+    $total = [Math]::Max(1, $View.Plan.Count)
+    $done = [Math]::Min($View.Step, $total)
+    $bar = [Math]::Min(60, $Width - 12)
+    $filled = [int][Math]::Floor($bar * $done / $total)
+    $hint = switch ($View.Stop) { 'ask' { 'run.confirm' } 'yes' { 'run.stopping' } default { 'run.wait' } }
+    $color = if ($View.Stop) { 'warn' } else { 'muted' }
+    Add-RqmColor (Format-RqmCell (Get-RqmText 'run.title' $lang) $Width) 'accent'
+    ''
+    (Add-RqmColor ($RqmGlyph.full * $filled) 'accent') + (Add-RqmColor ($RqmGlyph.empty * ($bar - $filled)) 'border') + "  $done/$total"
+    ''
+    Add-RqmColor (Format-RqmCell (Get-RqmText $hint $lang) $Width) $color
+    ''
+    $room = $Height - 6
+    $first = [Math]::Max(0, [Math]::Min($View.Step - [int][Math]::Floor($room / 2), $View.Plan.Count - $room))
+    for ($n = $first; $n -lt $View.Plan.Count -and $n -lt $first + $room; $n++) {
+        $title = Format-RqmCell $View.Plan[$n].Item.title.$lang 40
+        if ($n -lt $View.Results.Count) { "  $title $(Format-RqmStatus $View.Results[$n].Status $lang)" }
+        elseif ($n -eq $View.Step) { (Add-RqmColor "$($RqmGlyph.pointer) $title " 'accent') + ('.' * ($View.Tick % 4)) }
+        else { '  ' + (Add-RqmColor $title 'muted') }
+    }
+}
+
+function Format-RqmResult($View, [int]$Width, [int]$Height) {
+    $lang = $View.Lang
+    $counts = foreach ($s in 'done', 'skipped', 'error') {
+        $n = @($View.Results | Where-Object Status -eq $s).Count
+        if ($n) { "$(Get-RqmText "res.$s" $lang): $n" }
+    }
+    $done = @($View.Results | Where-Object Status -eq 'done')
+    $note = if ('reboot' -in $done.After) { 'sum.reboot' } elseif ('signout' -in $done.After) { 'sum.signout' }
+    $head = @(
+        Add-RqmColor (Format-RqmCell (Get-RqmText 'res.title' $lang) $Width) 'accent'
+        Format-RqmCell ($counts -join "  $($RqmGlyph.dot)  ") $Width
+        if ($note) { foreach ($l in Split-RqmText (Get-RqmText $note $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
+        ''
+    )
+    $rows = foreach ($r in $View.Results) {
+        [pscustomobject]@{ Mark = ''; Text = ($View.Items | Where-Object id -eq $r.Id).title.$lang; Note = Get-RqmText "res.one.$($r.Status)" $lang; Color = $RqmStatusColor[$r.Status] }
+    }
+    $rest = $Width - [Math]::Min(48, [int][Math]::Floor($Width * 0.52)) - 3
+    $gap = [pscustomobject]@{ Text = ''; Color = 'text' }
+    $r = $View.Results[$View.Cursor]
+    $right = @(
+        if ($r.Message) { New-RqmLines (Get-RqmText $r.Message $lang) 'text' $rest; $gap }
+        New-RqmLines "$(Get-RqmText 'res.log' $lang): $($View.LogPath)" 'muted' $rest
+    )
+    $head
+    Format-RqmColumns @($rows) $View.Cursor $right $Width ($Height - $head.Count)
+}
+
+function Format-RqmFrame($View) {
+    $script:RqmUseColor = $View.Color
+    $w = $View.Width
+    $h = $View.Height
+    $lang = $View.Lang
+    $g = $RqmGlyph
+    $e = [char]27
+    $open = if ($View.Color) { "$e[48;2;$($RqmPalette.back)m$e[38;2;$($RqmPalette.text)m" } else { '' }
+
+    if ($w -lt $RqmMinWidth -or $h -lt $RqmMinHeight) {
+        for ($n = 0; $n -lt $h; $n++) {
+            $text = if ($n -eq [int][Math]::Floor(($h - 1) / 2)) { Get-RqmText 'small.window' $lang } else { '' }
+            $open + (Format-RqmCell $text $w)
+        }
+        return
+    }
+
+    $inner = $w - 4
+    $side = Add-RqmColor $g.v 'border'
+    $s = $View.System
+    $edition = @{ Professional = 'Pro'; Core = 'Home' }[$s.Edition]
+    if (-not $edition) { $edition = $s.Edition }
+    $pc = @("Windows 11 $edition", $s.Build)
+    if ($s.IsAtlas) { $pc += 'AtlasOS' }
+    if ($s.HasNvidia) { $pc += 'NVIDIA' }
+
+    $tabs = ''
+    $under = $g.h * ($w - 2)
+    foreach ($id in Get-RqmSections $View) {
+        $name = Get-RqmText "section.$id" $lang
+        if ($id -eq $View.Section -and $View.Screen -eq 'menu') {
+            $at = 1 + (Get-RqmVisibleLength $tabs)
+            $left = $under.Substring(0, $at)
+            $right = $under.Substring($at + $name.Length)
+            $tabs += Add-RqmColor $name 'accent'
+            $under = (Add-RqmColor $left 'border') + (Add-RqmColor ($g.thick * $name.Length) 'accent') + (Add-RqmColor $right 'border')
+        }
+        else { $tabs += Add-RqmColor $name 'muted' }
+        $tabs += '    '
+    }
+
+    $body = $h - 7
+    $lines = @(switch ($View.Screen) {
+            'menu' { Format-RqmMenu $View $inner $body }
+            'summary' { Format-RqmSummary $View $inner }
+            'progress' { Format-RqmProgress $View $inner $body }
+            'result' { Format-RqmResult $View $inner $body }
+        })
+    $keys = switch ($View.Screen) {
+        'menu' { 'key.section', 'key.move', 'key.toggle', 'key.start', 'key.lang', 'key.quit' }
+        'summary' { 'key.confirm', 'key.back' }
+        'progress' { 'key.stop' }
+        'result' { 'key.move'; if ('error' -in $View.Results.Status) { 'key.retry' }; 'key.menu'; 'key.quit' }
+    }
+    $keys = ($keys | ForEach-Object { Get-RqmText $_ $lang }) -join '   '
+
+    $title = ' REQUIEM OPTIMIZER '
+    $version = " $RqmVersion "
+    $open + (Add-RqmColor "$($g.tl)$($g.h)" 'border') + (Add-RqmColor $title 'accent') +
+        (Add-RqmColor ($g.h * ($w - 4 - $title.Length - $version.Length) + $version + "$($g.h)$($g.tr)") 'border')
+    "$open$side $(Add-RqmColor (Format-RqmCell ($pc -join " $($g.dot) ") $inner) 'muted') $side"
+    "$open$side $tabs$(' ' * ($inner - (Get-RqmVisibleLength $tabs))) $side"
+    $open + (Add-RqmColor $g.ml 'border') + (Add-RqmColor $under 'border') + (Add-RqmColor $g.mr 'border')
+    for ($n = 0; $n -lt $body; $n++) {
+        $line = if ($n -lt $lines.Count) { $lines[$n] } else { '' }
+        "$open$side $line$(' ' * ($inner - (Get-RqmVisibleLength $line))) $side"
+    }
+    $open + (Add-RqmColor ($g.ml + $g.h * ($w - 2) + $g.mr) 'border')
+    "$open$side $(Add-RqmColor (Format-RqmCell $keys $inner) 'muted') $side"
+    $open + (Add-RqmColor ($g.bl + $g.h * ($w - 2) + $g.br) 'border')
+}
