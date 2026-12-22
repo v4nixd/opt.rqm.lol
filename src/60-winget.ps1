@@ -26,7 +26,7 @@ function Receive-RqmFile([string]$Url, [string]$Path) {
         $size = $last = 0
         while ($true) {
             if ($task.IsCompleted) {
-                if ($response) { $task.GetAwaiter().GetResult(); break }
+                if ($response) { [void]$task.GetAwaiter().GetResult(); break }
                 $response = $task.GetAwaiter().GetResult()
                 $size = $response.ContentLength
                 $task = $response.GetResponseStream().CopyToAsync($file, 1MB)

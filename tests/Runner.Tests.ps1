@@ -191,7 +191,7 @@ Describe 'winget' {
         [IO.File]::WriteAllText("$TestDrive\source", 'data')
         $url = ([uri]"$TestDrive\source").AbsoluteUri
         $good = '3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7'
-        Save-RqmDownload $url "$TestDrive\ok.bin" $good
+        Save-RqmDownload $url "$TestDrive\ok.bin" $good | Should -BeNullOrEmpty # it would end up in the result screen
         [IO.File]::ReadAllText("$TestDrive\ok.bin") | Should -BeExactly 'data'
         { Save-RqmDownload $url "$TestDrive\bad.bin" ('0' * 64) } | Should -Throw '*hash*'
         Test-Path "$TestDrive\bad.bin" | Should -BeFalse
