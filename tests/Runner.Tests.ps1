@@ -114,6 +114,11 @@ Describe 'winget' {
         [IO.File]::WriteAllText("$TestDrive\b.json", '{')
         @(Read-RqmExport "$TestDrive\b.json").Count | Should -Be 0
     }
+    It 'reads a file that something else still holds open' {
+        [IO.File]::WriteAllText("$TestDrive\held", 'abc')
+        $hold = New-Object IO.FileStream "$TestDrive\held", 'Open', 'ReadWrite', 'ReadWrite'
+        try { Read-RqmFile "$TestDrive\held" | Should -BeExactly 'abc' } finally { $hold.Dispose() }
+    }
     It 'the log hides the user name' {
         $RqmLogPath = "$TestDrive\l.log"
         Write-RqmLog "C:\Users\$env:USERNAME\AppData"

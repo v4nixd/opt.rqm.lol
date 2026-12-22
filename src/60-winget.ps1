@@ -15,6 +15,12 @@ function Save-RqmDownload([string]$Url, [string]$Path, [string]$Sha256) {
     }
 }
 
+# A finished process can leave its output file open for a moment, a plain read would fail then.
+function Read-RqmFile([string]$Path) {
+    $reader = New-Object IO.StreamReader (New-Object IO.FileStream $Path, 'Open', 'Read', 'ReadWrite, Delete')
+    try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+
 # Waits in short steps and calls $RqmTick, so the menu can keep moving.
 function Invoke-RqmWinget([string[]]$Arguments) {
     $out = [IO.Path]::GetTempFileName()
@@ -31,7 +37,7 @@ function Invoke-RqmWinget([string[]]$Arguments) {
                 throw "winget: no answer for $RqmTimeoutMinutes minutes"
             }
         }
-        $text = [IO.File]::ReadAllText($out) + [IO.File]::ReadAllText($err)
+        $text = (Read-RqmFile $out) + (Read-RqmFile $err)
         Write-RqmLog "winget $Arguments -> $($p.ExitCode)`r`n$text"
         [pscustomobject]@{ Code = $p.ExitCode; Output = $text }
     }
@@ -50,20 +56,30 @@ function Test-RqmPackage([string]$PackageId) {
 
 function Read-RqmExport([string]$Path) {
     try {
-        $data = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
+        $data = Read-RqmFile $Path | ConvertFrom-Json
         foreach ($s in $data.Sources) { foreach ($p in $s.Packages) { $p.PackageIdentifier } }
     }
     catch { Write-RqmLog "export: $_" }
 }
 
-function Get-RqmInstalled {
-    $file = Join-Path ([IO.Path]::GetTempPath()) "rqm-$([guid]::NewGuid()).json"
-    try {
-        # The exit code is not zero when some apps have no winget package, the file is still good.
-        [void](Invoke-RqmWinget @('export', '-o', "`"$file`"", '--source', 'winget', '--accept-source-agreements', '--disable-interactivity'))
-        Read-RqmExport $file
-    }
-    finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+# Asking winget what is installed takes seconds, so it runs beside the menu.
+function Start-RqmScan {
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { return }
+    $file = Join-Path ([IO.Path]::GetTempPath()) "rqm-$([guid]::NewGuid())"
+    $p = Start-Process winget.exe -NoNewWindow -PassThru -RedirectStandardOutput "$file.out" -RedirectStandardError "$file.err" -ArgumentList @(
+        'export', '-o', "`"$file.json`"", '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+    [pscustomobject]@{ Process = $p; File = $file }
+}
+
+function Stop-RqmScan($Scan) {
+    if (-not $Scan.Process.HasExited) { Stop-Process -Id $Scan.Process.Id -Force -ErrorAction SilentlyContinue; [void]$Scan.Process.WaitForExit(3000) }
+    foreach ($ext in 'json', 'out', 'err') { Remove-Item -LiteralPath "$($Scan.File).$ext" -Force -ErrorAction SilentlyContinue }
+}
+
+function Read-RqmScan($Scan) {
+    # The exit code is not zero when some apps have no winget package, the file is still good.
+    Read-RqmExport "$($Scan.File).json"
+    Stop-RqmScan $Scan
 }
 
 function Initialize-RqmWinget {
