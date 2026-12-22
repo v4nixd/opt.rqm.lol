@@ -104,6 +104,31 @@ function Read-RqmInput($View) {
     $action
 }
 
+# In the classic console a click starts a text selection, and that freezes the program until a key is pressed.
+function Get-RqmConsoleMode([int]$Mode) { ($Mode -band -bnot 0x40) -bor 0x80 }
+
+# .NET already has these calls inside. Declaring them again would need a compiler run at every start.
+function Read-RqmConsoleMode {
+    try {
+        $native = [object].Assembly.GetType('Microsoft.Win32.Win32Native')
+        $flags = [Reflection.BindingFlags]'NonPublic, Static'
+        $call = @($native.GetMethod('GetStdHandle', $flags).Invoke($null, @(-10)), 0)
+        if ($native.GetMethod('GetConsoleMode', $flags).Invoke($null, $call)) { $call[1] } else { 0 }
+    }
+    catch { Write-RqmLog "console: $_"; 0 }
+}
+
+function Set-RqmConsoleMode([int]$Mode) {
+    if (-not $Mode) { return }
+    try {
+        $native = [object].Assembly.GetType('Microsoft.Win32.Win32Native')
+        $flags = [Reflection.BindingFlags]'NonPublic, Static'
+        $in = $native.GetMethod('GetStdHandle', $flags).Invoke($null, @(-10))
+        [void]$native.GetMethod('SetConsoleMode', $flags).Invoke($null, @($in, $Mode))
+    }
+    catch { Write-RqmLog "console: $_" }
+}
+
 function Restart-RqmExplorer {
     $session = (Get-Process -Id $PID).SessionId
     Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session | Stop-Process -Force
@@ -173,10 +198,12 @@ function Start-RqmApp($State, [string]$StatePath) {
 
     $e = [char]27
     $before = [Console]::OutputEncoding
+    $mode = Read-RqmConsoleMode
     $scan = $null
     try {
         [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
         [Console]::TreatControlCAsInput = $true
+        if ($mode) { Set-RqmConsoleMode (Get-RqmConsoleMode (Read-RqmConsoleMode)) }
         [Console]::CursorVisible = $false
         if ($vt) { [Console]::Write("$e[?1049h") } else { [Console]::Clear() }
         $scan = Start-RqmScan
@@ -203,6 +230,7 @@ function Start-RqmApp($State, [string]$StatePath) {
         if ($vt) { [Console]::Write("$e[0m$e[?1049l") } else { [Console]::Clear() }
         [Console]::CursorVisible = $true
         [Console]::TreatControlCAsInput = $false
+        Set-RqmConsoleMode $mode
         [Console]::OutputEncoding = $before
     }
 }

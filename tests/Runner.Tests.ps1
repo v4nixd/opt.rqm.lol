@@ -46,6 +46,7 @@ Describe 'runner' {
     BeforeEach {
         $state = [pscustomobject]@{ Lang = 'en'; Selection = @{}; Applied = @{}; Warning = $null }
         $file = "$TestDrive\state.json"
+        $RqmSettleSeconds = 0
         Mock Install-RqmPackage { [pscustomobject]@{ Ok = $true; Message = '' } }
         Mock Test-RqmPackage { $true }
         Mock Write-RqmLog {}
@@ -72,6 +73,30 @@ Describe 'runner' {
     It 'success without the app in place is an error' {
         Mock Test-RqmPackage { $false }
         (Invoke-RqmPlan @(Step (App 'steam') 'install') $state $file {}).Status | Should -Be 'error'
+    }
+    It 'waits for an app whose installer returns before the app is registered' {
+        $RqmSettleSeconds = 30
+        $script:asked = 0
+        $script:ticks = 0
+        $RqmTick = { $script:ticks++ }
+        Mock Test-RqmPackage { $script:asked++; $script:asked -ge 3 }
+        (Invoke-RqmPlan @(Step (App 'discord') 'install') $state $file {}).Status | Should -Be 'done'
+        $script:asked | Should -Be 3
+        $script:ticks | Should -BeGreaterThan 0
+    }
+    It 'puts the 32-bit libraries an app needs in place first' {
+        $script:order = @()
+        Mock Install-RqmPackage { $script:order += "$PackageId x86=$X86"; [pscustomobject]@{ Ok = $true; Message = '' } }
+        $i = App 'ear'; $i.data | Add-Member x86 @('X.lib')
+        (Invoke-RqmPlan @(Step $i 'install') $state $file {}).Status | Should -Be 'done'
+        $script:order | Should -Be @('X.lib x86=True', 'X.ear x86=False')
+    }
+    It 'does not wait for an app whose installer failed' {
+        $RqmSettleSeconds = 30
+        Mock Install-RqmPackage { [pscustomobject]@{ Ok = $false; Code = 5; Message = 'code 5' } }
+        Mock Test-RqmPackage { $false }
+        (Invoke-RqmPlan @(Step (App 'steam') 'install') $state $file {}).Status | Should -Be 'error'
+        Should -Invoke Test-RqmPackage -Times 1 -Exactly
     }
     It 'applies a setting, records the undo and saves it at once' {
         $k = 'TestRegistry:\run'
@@ -157,6 +182,11 @@ Describe 'winget' {
         [IO.File]::ReadAllText($RqmLogPath) | Should -Not -Match ([regex]::Escape($env:USERNAME))
         [IO.File]::ReadAllText($RqmLogPath) | Should -Match '%USERNAME%'
     }
+    It 'the log keeps what winget said, without spinners and progress bars' {
+        $bar = "$([char]0x2588)$([char]0x2592)  1.00 MB / 2.00 MB"
+        Get-RqmLogText "   - `r   \ `r`n$bar`r`nFound Steam [Valve.Steam]`r`n`r`n   | `r   Successfully installed`r`n" |
+            Should -BeExactly "Found Steam [Valve.Steam]`r`nSuccessfully installed"
+    }
     It 'keeps a download only when its hash matches' {
         Mock Invoke-WebRequest { [IO.File]::WriteAllText($OutFile, 'data') }
         $good = '3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7'
@@ -185,7 +215,10 @@ Describe 'winget' {
         [void](Install-RqmPackage 'A.B' '%ProgramFiles(x86)%\Battle.net')
         "$arguments" | Should -Match ([regex]::Escape("--location `"${env:ProgramFiles(x86)}\Battle.net`""))
         [void](Install-RqmPackage 'A.B')
-        "$arguments" | Should -Not -Match 'location'
+        "$arguments" | Should -Not -Match 'location|architecture'
+        [void](Install-RqmPackage 'A.B' -X86)
+        # Without --force winget sees the 64-bit library and does nothing.
+        "$arguments" | Should -Match '--architecture x86 --force'
     }
     It 'accepts winget <version>: <ok>' -ForEach @(
         @{ version = 'v1.30.320'; ok = $true }, @{ version = 'v1.4.10173'; ok = $true }, @{ version = 'v1.2.10271'; ok = $false }

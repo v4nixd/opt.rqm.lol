@@ -148,3 +148,14 @@ Describe 'the choice is remembered' {
         $r.Lang | Should -Be 'en'
     }
 }
+
+Describe 'the console window' {
+    BeforeAll { . "$PSScriptRoot/Load.ps1" }
+    It 'a mouse click must not freeze the program: quick edit goes off, the rest stays' {
+        Get-RqmConsoleMode 0x1F7 | Should -Be 0x1B7
+        Get-RqmConsoleMode 0x07 | Should -Be 0x87
+    }
+    It 'without a console it does nothing' {
+        { Set-RqmConsoleMode 0 } | Should -Not -Throw
+    }
+}

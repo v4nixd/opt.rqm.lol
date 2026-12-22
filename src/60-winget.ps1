@@ -1,9 +1,15 @@
 $RqmTimeoutMinutes = 30
+$RqmSettleSeconds = 60
 
 function Write-RqmLog([string]$Text) {
     if (-not $RqmLogPath) { return }
     $safe = $Text -replace [regex]::Escape($env:USERNAME), '%USERNAME%'
     Add-Content -LiteralPath $RqmLogPath -Encoding UTF8 -Value "$(Get-Date -Format 'HH:mm:ss') $safe"
+}
+
+# winget draws spinners and progress bars, they only bury the useful lines.
+function Get-RqmLogText([string]$Text) {
+    @($Text -split '[\r\n]+' | Where-Object { $_ -match '\w' -and $_ -notmatch '[\u2588\u2592]' } | ForEach-Object { $_.Trim() }) -join "`r`n"
 }
 
 function Save-RqmDownload([string]$Url, [string]$Path, [string]$Sha256) {
@@ -64,14 +70,17 @@ function Invoke-RqmWinget([string[]]$Arguments) {
             }
         }
         $text = (Read-RqmFile $out) + (Read-RqmFile $err)
-        Write-RqmLog "winget $Arguments -> $($p.ExitCode)`r`n$text"
+        Write-RqmLog "winget $Arguments -> $($p.ExitCode)`r`n$(Get-RqmLogText $text)"
         [pscustomobject]@{ Code = $p.ExitCode; Output = $text }
     }
     finally { Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue }
 }
 
-function Install-RqmPackage([string]$PackageId, [string]$Location) {
-    $where = @(if ($Location) { '--location', "`"$([Environment]::ExpandEnvironmentVariables($Location))`"" })
+function Install-RqmPackage([string]$PackageId, [string]$Location, [switch]$X86) {
+    $where = @(
+        if ($Location) { '--location', "`"$([Environment]::ExpandEnvironmentVariables($Location))`"" }
+        if ($X86) { '--architecture', 'x86', '--force' }
+    )
     $r = Invoke-RqmWinget (@('install', '--id', $PackageId, '-e', '--source', 'winget', '--silent',
         '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity') + $where)
     [pscustomobject]@{ Ok = $r.Code -eq 0; Code = $r.Code; Message = 'winget 0x{0:X8}' -f $r.Code }
@@ -79,6 +88,19 @@ function Install-RqmPackage([string]$PackageId, [string]$Location) {
 
 function Test-RqmPackage([string]$PackageId) {
     (Invoke-RqmWinget @('list', '--id', $PackageId, '-e', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')).Code -eq 0
+}
+
+# Some installers, Discord for one, return before the app is registered in Windows.
+function Wait-RqmPackage([string]$PackageId, [bool]$Installed) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Test-RqmPackage $PackageId)) {
+        if (-not $Installed -or $clock.Elapsed.TotalSeconds -ge $RqmSettleSeconds) { return $false }
+        for ($n = 0; $n -lt 10; $n++) {
+            if ($RqmTick) { & $RqmTick }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+    $true
 }
 
 function Read-RqmExport([string]$Path) {

@@ -25,10 +25,12 @@ function Invoke-RqmStep($Step, $State, [string]$StatePath) {
     $records = @($State.Applied[$i.id] | Where-Object { $_ })
     switch ($Step.Action) {
         'install' {
+            # winget takes the 64-bit library for the 32-bit one an app asks for. The app's own install shows if this helped.
+            foreach ($id in $i.data.x86) { [void](Install-RqmPackage $id -X86) }
             foreach ($id in $i.data.packages) {
                 $r = Install-RqmPackage $id $i.data.location
                 # winget also reports "already installed" as a failure, so the check below decides.
-                if (-not (Test-RqmPackage $id)) {
+                if (-not (Wait-RqmPackage $id $r.Ok)) {
                     $key = if ($r.Ok) { 'err.notfound' } else { Get-RqmWingetError $r.Code }
                     throw "$key|$id`: $($r.Message)"
                 }
