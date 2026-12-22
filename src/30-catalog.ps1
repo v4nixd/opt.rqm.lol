@@ -5,10 +5,11 @@ function Get-RqmCatalog([string]$Json) {
 }
 
 function Test-RqmCatalog([object[]]$Items) {
-    $ids = @($Items | ForEach-Object { $_.id })
+    $ids = [Collections.ArrayList]@($Items | ForEach-Object { $_.id })
     $ids | Group-Object | Where-Object Count -gt 1 | ForEach-Object { "duplicate id: $($_.Name)" }
     foreach ($i in $Items) {
         if ($i.parent -and $i.parent -notin $ids) { "$($i.id): unknown parent $($i.parent)" }
+        elseif ($i.parent -and $ids.IndexOf($i.parent) -gt $ids.IndexOf($i.id)) { "$($i.id): parent $($i.parent) must come first" }
         if ($i.section -notin 'before', 'apps', 'mods', 'windows') { "$($i.id): unknown section $($i.section)" }
         if ($i.type -notin 'winget', 'registry', 'custom') { "$($i.id): unknown type $($i.type)" }
         foreach ($w in $i.when) { if ($w -notin 'nvidia', 'multimonitor', 'laptop') { "$($i.id): unknown when $w" } }
@@ -30,5 +31,27 @@ function Select-RqmVisible([object[]]$Items, $System) {
     foreach ($i in $Items) {
         $fits = -not @($i.when | Where-Object { -not $facts[$_] }).Count
         if ($fits -and (-not $i.parent -or $shown[$i.parent])) { $shown[$i.id] = $true; $i }
+    }
+}
+
+function New-RqmSelection([object[]]$Items, $System, [hashtable]$Saved) {
+    $selection = @{}
+    foreach ($i in $Items) {
+        $selection[$i.id] =
+            if ($Saved.ContainsKey($i.id)) { [bool]$Saved[$i.id] }
+            elseif ($System.IsLaptop -and $null -ne $i.defaultLaptop) { [bool]$i.defaultLaptop }
+            else { [bool]$i.default }
+    }
+    $selection
+}
+
+function Set-RqmSelection([hashtable]$Selection, [object[]]$Items, [string]$Id, [bool]$Value) {
+    $Selection[$Id] = $Value
+    if ($Value) {
+        $parent = ($Items | Where-Object id -eq $Id).parent
+        if ($parent) { Set-RqmSelection $Selection $Items $parent $true }
+    }
+    else {
+        foreach ($child in $Items | Where-Object parent -eq $Id) { Set-RqmSelection $Selection $Items $child.id $false }
     }
 }
