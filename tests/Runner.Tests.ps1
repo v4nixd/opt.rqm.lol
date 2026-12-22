@@ -197,6 +197,21 @@ Describe 'runner' {
     }
 }
 
+Describe 'a setting Windows protects' {
+    BeforeAll { . "$PSScriptRoot/Load.ps1" }
+    It 'is reported as <type> with what to do' -ForEach @(@{ type = 'UnauthorizedAccessException' }, @{ type = 'Security.SecurityException' }) {
+        Mock Save-RqmState { }
+        Mock Write-RqmLog { }
+        Mock Set-RqmRegistry { throw (New-Object $type 'denied') }
+        $w = [pscustomobject]@{ id = 'w1'; parent = $null; type = 'registry'; after = 'none'; data = [pscustomobject]@{ values = @([pscustomobject]@{ path = 'TestRegistry:\p'; name = 'A'; kind = 'DWord'; value = 1 }) } }
+        $state = [pscustomobject]@{ Applied = @{} }
+        $r = @(Invoke-RqmPlan @([pscustomobject]@{ Item = $w; Action = 'apply' }) $state 'x' { })
+        $r[0].Message | Should -Be 'err.denied'
+        $r[0].Detail | Should -Match 'denied'
+        $state.Applied.ContainsKey('w1') | Should -BeFalse
+    }
+}
+
 Describe 'winget' {
     BeforeAll { . "$PSScriptRoot/Load.ps1" }
     It 'reads package ids from an export file' {
@@ -267,7 +282,7 @@ Describe 'winget' {
 
     It 'explains exit code <code> as <key>' -ForEach @(
         @{ code = 0x8A150008; key = 'err.network' }, @{ code = 0x80072EE7; key = 'err.network' }, @{ code = 0x8A150107; key = 'err.network' }
-        @{ code = 0x8A150011; key = 'err.hash' }, @{ code = 0x8A150101; key = 'err.busy' }, @{ code = 0x8A150105; key = 'err.disk' }
+        @{ code = 0x80190194; key = 'err.gone' }, @{ code = 0x8A150011; key = 'err.hash' }, @{ code = 0x8A150101; key = 'err.busy' }, @{ code = 0x8A150105; key = 'err.disk' }
         @{ code = 0x8A15010A; key = 'err.reboot' }, @{ code = 0x8A150001; key = 'err.unknown' }, @{ code = 0; key = 'err.unknown' }
     ) { Get-RqmWingetError $code | Should -Be $key }
     It 'quotes the install folder and expands it' {

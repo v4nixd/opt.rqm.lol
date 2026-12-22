@@ -99,7 +99,12 @@ function Invoke-RqmPlan([object[]]$Plan, $State, [string]$StatePath, [scriptbloc
             catch {
                 $r.Status = 'error'
                 if ("$_" -match '^(err\.[a-z]+)\|(.*)') { $r.Message = $Matches[1]; $r.Detail = $Matches[2] }
-                else { $r.Message = 'err.unknown'; $r.Detail = "$_" }
+                else {
+                    # Windows guards a few settings against scripts, whatever rights they have.
+                    $denied = $_.Exception -is [UnauthorizedAccessException] -or $_.Exception -is [Security.SecurityException]
+                    $r.Message = if ($denied) { 'err.denied' } else { 'err.unknown' }
+                    $r.Detail = "$_"
+                }
             }
             try { Save-RqmState $State $StatePath }
             catch { if ($r.Status -eq 'done') { $r.Status = 'error'; $r.Message = 'err.save'; $r.Detail = "$_" } }

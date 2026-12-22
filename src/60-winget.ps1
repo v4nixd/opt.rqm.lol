@@ -87,6 +87,7 @@ function Test-RqmWinget {
 function Get-RqmWingetError([int]$Code) {
     switch -Regex ('{0:X8}' -f $Code) {
         '^80072|^8A150008$|^8A15000F$|^8A150107$' { return 'err.network' }
+        '^80190194$' { return 'err.gone' } # HTTP 404
         '^8A150011$' { return 'err.hash' }
         '^8A15010[123]$' { return 'err.busy' }
         '^8A150105$' { return 'err.disk' }

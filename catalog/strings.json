@@ -82,6 +82,8 @@
   "err.busy": { "ru": "Мешает открытая программа или другая установка. Закрой их и нажми R.", "en": "An open app or another installation is in the way. Close them and press R." },
   "err.disk": { "ru": "На диске не хватает места. Освободи его и нажми R.", "en": "The disk is full. Free some space and press R." },
   "err.reboot": { "ru": "Сначала нужна перезагрузка. Потом запусти прогу ещё раз.", "en": "A restart is needed first. Then start this app again." },
+  "err.gone": { "ru": "Установщика нет на сайте разработчика: обычно это значит, что вышла новая версия. Попробуй через день или скачай сам.", "en": "The installer is gone from the developer's site. Usually a new version has just come out. Try again in a day or download it yourself." },
+  "err.denied": { "ru": "Windows не даёт программам менять это. Поменяй сам в «Параметрах».", "en": "Windows does not let apps change this. Change it yourself in Settings." },
   "err.edition": { "ru": "Windows не сменила версию. Отключи интернет и нажми R. Когда получится, включи обратно.", "en": "Windows did not change its edition. Disconnect from the internet and press R. Reconnect once it works." },
   "err.notfound": { "ru": "Установщик отработал, но программа не нашлась. Нажми R, чтобы повторить.", "en": "The installer finished, but the app was not found. Press R to try again." },
   "err.notkept": { "ru": "Windows не сохранила эту настройку.", "en": "Windows did not keep this setting." },

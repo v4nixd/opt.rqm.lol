@@ -95,6 +95,11 @@ Describe 'the shipped catalog' {
         $i.section | Should -Be 'windows'
         $i.data.values.name | Should -Be @('Manufacturer', 'Model', 'SupportURL')
     }
+    It 'leaves the widgets to Atlas, which has them off already and whose setting Windows protects' {
+        'widgets' | Should -BeIn (View (Pc)).Items.id
+        'widgets' | Should -Not -BeIn (View (Pc @{ IsAtlas = $true })).Items.id
+        ($all | Where-Object id -eq 'w2').data.values.name | Should -Not -Contain 'AllowNewsAndInterests'
+    }
     It 'keeps paragraphs apart' {
         Split-RqmText "one two`nthree" 20 | Should -Be @('one two', 'three')
     }
