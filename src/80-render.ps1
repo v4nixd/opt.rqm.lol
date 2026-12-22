@@ -2,7 +2,7 @@ $RqmMinWidth = 90
 $RqmMinHeight = 28
 $RqmPalette = @{
     back = '10;10;10'; text = '217;217;217'; muted = '138;138;144'; border = '69;69;74'; row = '71;71;71'
-    accent = '128;203;196'; good = '163;198;121'; warn = '213;176;95'; bad = '200;94;96'; link = '110;186;215'
+    accent = '128;203;196'; good = '163;198;121'; warn = '213;176;95'; bad = '200;94;96'; link = '110;186;215'; shine = '214;242;239'
 }
 $RqmStatusColor = @{ done = 'good'; error = 'bad'; skipped = 'muted' }
 $RqmGlyph = @{}
@@ -18,6 +18,7 @@ function New-RqmView([object[]]$Items, $System, [hashtable]$Selection, [string]$
         Section = $Items[0].section; Cursor = 0
         Installed = @(); Applied = @{}; Notice = $null
         Plan = @(); Results = @(); Step = 0; Tick = 0; Stop = $null; LogPath = $null; NoWinget = $false
+        Now = 0.0; RunStart = 0.0; Stage = New-RqmStage 'find' 0; Part = 0.0; Shown = 0.0; Scanning = $false
     }
 }
 
@@ -144,24 +145,18 @@ function Format-RqmSummary($View, [int]$Width) {
 
 function Format-RqmProgress($View, [int]$Width, [int]$Height) {
     $lang = $View.Lang
-    $total = [Math]::Max(1, $View.Plan.Count)
-    $done = [Math]::Min($View.Step, $total)
-    $bar = [Math]::Min(60, $Width - 12)
-    $filled = [int][Math]::Floor($bar * $done / $total)
-    $hint = switch ($View.Stop) { 'ask' { 'run.confirm' } 'yes' { 'run.stopping' } default { 'run.wait' } }
-    $color = if ($View.Stop) { 'warn' } else { 'muted' }
-    Add-RqmColor (Format-RqmCell (Get-RqmText 'run.title' $lang) $Width) 'accent'
-    ''
-    (Add-RqmColor ($RqmGlyph.full * $filled) 'accent') + (Add-RqmColor ($RqmGlyph.empty * ($bar - $filled)) 'border') + "  $done/$total"
-    ''
-    Add-RqmColor (Format-RqmCell (Get-RqmText $hint $lang) $Width) $color
-    ''
-    $room = $Height - 6
+    $live = @(Format-RqmLive $View $Width)
+    $live
+    $room = $Height - $live.Count
     $first = [Math]::Max(0, [Math]::Min($View.Step - [int][Math]::Floor($room / 2), $View.Plan.Count - $room))
     for ($n = $first; $n -lt $View.Plan.Count -and $n -lt $first + $room; $n++) {
         $title = Format-RqmCell $View.Plan[$n].Item.title.$lang 40
-        if ($n -lt $View.Results.Count) { "  $title $(Format-RqmStatus $View.Results[$n].Status $lang)" }
-        elseif ($n -eq $View.Step) { (Add-RqmColor "$($RqmGlyph.pointer) $title " 'accent') + ('.' * ($View.Tick % 4)) }
+        if ($n -lt $View.Results.Count) {
+            $r = $View.Results[$n]
+            $time = if ($r.Seconds -ge 1) { '   ' + (Add-RqmColor (Format-RqmTime $r.Seconds) 'muted') } else { '' }
+            "  $title $(Format-RqmStatus $r.Status $lang)$time"
+        }
+        elseif ($n -eq $View.Step) { Add-RqmColor "$($RqmGlyph.pointer) $title" 'accent' }
         else { '  ' + (Add-RqmColor $title 'muted') }
     }
 }
@@ -175,7 +170,7 @@ function Format-RqmResult($View, [int]$Width, [int]$Height) {
     $done = @($View.Results | Where-Object Status -eq 'done')
     $note = if ('reboot' -in $done.After) { 'sum.reboot' } elseif ('signout' -in $done.After) { 'sum.signout' }
     $head = @(
-        Add-RqmColor (Format-RqmCell (Get-RqmText 'res.title' $lang) $Width) 'accent'
+        Add-RqmColor (Format-RqmCell "$(Get-RqmText 'res.title' $lang) $($RqmGlyph.dot) $(Format-RqmTime ($View.Now - $View.RunStart))" $Width) 'accent'
         Format-RqmCell ($counts -join "  $($RqmGlyph.dot)  ") $Width
         if ($note) { foreach ($l in Split-RqmText (Get-RqmText $note $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
         ''
@@ -193,6 +188,17 @@ function Format-RqmResult($View, [int]$Width, [int]$Height) {
     )
     $head
     Format-RqmColumns @($rows) $View.Cursor $right $Width ($Height - $head.Count)
+}
+
+function Format-RqmPcLine($View, [int]$Width) {
+    $s = $View.System
+    $edition = @{ Professional = 'Pro'; Core = 'Home' }[$s.Edition]
+    if (-not $edition) { $edition = $s.Edition }
+    $pc = @("Windows 11 $edition", $s.Build)
+    if ($s.IsAtlas) { $pc += 'AtlasOS' }
+    if ($s.HasNvidia) { $pc += 'NVIDIA' }
+    if ($View.Scanning) { $pc += "$(Get-RqmSpinner $View.Tick) $(Get-RqmText 'menu.scanning' $View.Lang)" }
+    Add-RqmColor (Format-RqmCell ($pc -join " $($RqmGlyph.dot) ") $Width) 'muted'
 }
 
 function Format-RqmFrame($View) {
@@ -214,13 +220,6 @@ function Format-RqmFrame($View) {
 
     $inner = $w - 4
     $side = Add-RqmColor $g.v 'border'
-    $s = $View.System
-    $edition = @{ Professional = 'Pro'; Core = 'Home' }[$s.Edition]
-    if (-not $edition) { $edition = $s.Edition }
-    $pc = @("Windows 11 $edition", $s.Build)
-    if ($s.IsAtlas) { $pc += 'AtlasOS' }
-    if ($s.HasNvidia) { $pc += 'NVIDIA' }
-
     $tabs = ''
     $under = $g.h * ($w - 2)
     foreach ($id in Get-RqmSections $View) {
@@ -240,22 +239,24 @@ function Format-RqmFrame($View) {
     $lines = @(switch ($View.Screen) {
             'menu' { Format-RqmMenu $View $inner $body }
             'summary' { Format-RqmSummary $View $inner }
+            'checking' { Format-RqmLive $View $inner }
             'progress' { Format-RqmProgress $View $inner $body }
             'result' { Format-RqmResult $View $inner $body }
         })
     $keys = switch ($View.Screen) {
         'menu' { 'key.section', 'key.move', 'key.toggle', 'key.start', 'key.lang', 'key.quit' }
         'summary' { 'key.confirm', 'key.back' }
+        'checking' { 'key.wait' }
         'progress' { 'key.stop' }
         'result' { 'key.move'; if ('error' -in $View.Results.Status) { 'key.retry' }; 'key.menu'; 'key.quit' }
     }
     $keys = ($keys | ForEach-Object { Get-RqmText $_ $lang }) -join '   '
 
-    $title = ' REQUIEM OPTIMIZER '
+    $title = Format-RqmTitle $View
     $version = " $RqmVersion "
-    $open + (Add-RqmColor "$($g.tl)$($g.h)" 'border') + (Add-RqmColor $title 'accent') +
-        (Add-RqmColor ($g.h * ($w - 4 - $title.Length - $version.Length) + $version + "$($g.h)$($g.tr)") 'border')
-    "$open$side $(Add-RqmColor (Format-RqmCell ($pc -join " $($g.dot) ") $inner) 'muted') $side"
+    $open + (Add-RqmColor "$($g.tl)$($g.h)" 'border') + $title +
+        (Add-RqmColor ($g.h * ($w - 4 - (Get-RqmVisibleLength $title) - $version.Length) + $version + "$($g.h)$($g.tr)") 'border')
+    "$open$side $(Format-RqmPcLine $View $inner) $side"
     "$open$side $tabs$(' ' * ($inner - (Get-RqmVisibleLength $tabs))) $side"
     $open + (Add-RqmColor $g.ml 'border') + (Add-RqmColor $under 'border') + (Add-RqmColor $g.mr 'border')
     for ($n = 0; $n -lt $body; $n++) {

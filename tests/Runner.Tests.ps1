@@ -205,6 +205,27 @@ Describe 'winget' {
         (Invoke-RqmWinget @('no-such-command')).Code | Should -Not -Be 0
         $script:ticks | Should -BeGreaterThan 0
     }
+    It 'shows what a program prints while it still runs' {
+        $script:seen = @()
+        $RqmTick = { param($Doing, $Text) $script:seen += "$Doing $Text" }
+        $r = Invoke-RqmConsole 'cmd.exe' @('/c', '"echo first& ping -n 4 127.0.0.1 >nul& echo last& exit 5"')
+        $r.Code | Should -Be 5
+        $r.Output | Should -Match 'first'
+        $r.Output | Should -Match 'last'
+        @($script:seen | Where-Object { $_ -match '^install (?s:.*)first' -and $_ -notmatch 'last' }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'fails when the program cannot start' {
+        (Invoke-RqmConsole 'no-such-program.exe' @('x')).Code | Should -Not -Be 0
+    }
+
+    It 'installs in a console of its own' {
+        Mock Get-RqmWingetPath { 'winget.exe' }
+        Mock Invoke-RqmConsole { [pscustomobject]@{ Code = 7; Output = 'x' } }
+        (Invoke-RqmWinget @('install', '--id', 'A.B')).Code | Should -Be 7
+        Should -Invoke Invoke-RqmConsole -Times 1 -Exactly -ParameterFilter { $Program -eq 'winget.exe' -and $Arguments[2] -eq 'A.B' }
+    }
+
     It 'explains exit code <code> as <key>' -ForEach @(
         @{ code = 0x8A150008; key = 'err.network' }, @{ code = 0x80072EE7; key = 'err.network' }, @{ code = 0x8A150107; key = 'err.network' }
         @{ code = 0x8A150011; key = 'err.hash' }, @{ code = 0x8A150101; key = 'err.busy' }, @{ code = 0x8A150105; key = 'err.disk' }

@@ -70,7 +70,8 @@ function Invoke-RqmPlan([object[]]$Plan, $State, [string]$StatePath, [scriptbloc
     $stopped = $false
     for ($n = 0; $n -lt $Plan.Count; $n++) {
         $step = $Plan[$n]
-        $r = [pscustomobject]@{ Id = $step.Item.id; Status = 'done'; Message = $null; Detail = $null; After = $step.Item.after }
+        $r = [pscustomobject]@{ Id = $step.Item.id; Status = 'done'; Message = $null; Detail = $null; After = $step.Item.after; Seconds = 0.0 }
+        $clock = [Diagnostics.Stopwatch]::StartNew()
         if (-not $stopped -and (& $OnProgress $n $results) -eq 'stop') { $stopped = $true }
         $parent = $results | Where-Object { $_.Id -eq $step.Item.parent -and $_.Status -ne 'done' }
         if ($stopped) { $r.Status = 'skipped'; $r.Message = 'run.stopped' }
@@ -86,6 +87,7 @@ function Invoke-RqmPlan([object[]]$Plan, $State, [string]$StatePath, [scriptbloc
             catch { if ($r.Status -eq 'done') { $r.Status = 'error'; $r.Message = 'err.save'; $r.Detail = "$_" } }
         }
         Write-RqmLog "$($step.Action) $($r.Id): $($r.Status) $($r.Message) $($r.Detail)"
+        $r.Seconds = $clock.Elapsed.TotalSeconds
         $results += $r
     }
     $results

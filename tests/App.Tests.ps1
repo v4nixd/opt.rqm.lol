@@ -96,6 +96,7 @@ Describe 'before the summary' {
         Mock Test-RqmKey { $script:keys -gt 0 }
         Mock Read-RqmKey { $script:keys--; New-Object ConsoleKeyInfo ([char]13), ([ConsoleKey]::Enter), $false, $false, $false }
         Mock Show-RqmFrame {}
+        Mock Show-RqmLive {}
         Mock Start-RqmScan {}
         Mock Initialize-RqmWinget { $true }
         Mock Invoke-RqmPlan { @([pscustomobject]@{ Id = 'steam'; Status = 'done'; Message = $null; Detail = $null; After = 'none' }) }

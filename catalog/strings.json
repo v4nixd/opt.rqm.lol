@@ -16,6 +16,7 @@
   "key.confirm": { "ru": "Enter начать", "en": "Enter begin" },
   "key.menu": { "ru": "Enter в меню", "en": "Enter to menu" },
   "key.retry": { "ru": "R повторить ошибки", "en": "R retry errors" },
+  "key.wait": { "ru": "подожди немного", "en": "one moment" },
   "key.stop": { "ru": "Ctrl+C остановить после текущего пункта", "en": "Ctrl+C stop after the current item" },
 
   "menu.installed": { "ru": "установлено", "en": "installed" },
@@ -26,7 +27,10 @@
   "menu.stays": { "ru": "Программа останется. Удалить её можно через Windows.", "en": "The app stays. You can remove it in Windows." },
   "menu.nothing": { "ru": "Нечего делать: всё выбранное уже готово.", "en": "Nothing to do: everything you chose is already in place." },
   "menu.checking": { "ru": "Проверяю winget, установщик Microsoft, и что уже стоит. Если winget нет, он скачается.", "en": "Checking winget, the Microsoft installer, and what is already here. If winget is missing, it will be downloaded." },
+  "menu.scanning": { "ru": "смотрю, что уже стоит", "en": "looking at what is installed" },
   "menu.nowinget": { "ru": "Не получилось подготовить winget, установщик Microsoft, поэтому программы не поставить. Проверь интернет и попробуй ещё раз.", "en": "Could not set up winget, the Microsoft installer, so apps cannot be installed. Check your internet and try again." },
+
+  "check.title": { "ru": "Готовлю список", "en": "Getting the list ready" },
 
   "sum.title": { "ru": "Проверь перед пуском", "en": "Check before you start" },
   "sum.install": { "ru": "Установить", "en": "Install" },
@@ -38,6 +42,18 @@
   "sum.reboot": { "ru": "Для части настроек нужна перезагрузка. Сама прога ПК не перезагрузит.", "en": "Some settings need a restart. This app will not restart your PC by itself." },
 
   "run.title": { "ru": "Идёт установка", "en": "Working" },
+  "run.of": { "ru": "{0} из {1}", "en": "{0} of {1}" },
+  "run.elapsed": { "ru": "прошло {0}", "en": "{0} elapsed" },
+  "run.find": { "ru": "Ищу последнюю версию", "en": "Looking for the latest version" },
+  "run.download": { "ru": "Скачиваю", "en": "Downloading" },
+  "run.install": { "ru": "Устанавливаю", "en": "Installing" },
+  "run.check": { "ru": "Проверяю, что всё встало", "en": "Checking that it is in place" },
+  "run.apply": { "ru": "Меняю настройку", "en": "Changing the setting" },
+  "run.undo": { "ru": "Возвращаю как было", "en": "Restoring the old value" },
+  "run.finish": { "ru": "Заканчиваю", "en": "Finishing" },
+  "run.size": { "ru": "{0} из {1} МБ", "en": "{0} of {1} MB" },
+  "run.speed": { "ru": "{0} МБ/с", "en": "{0} MB/s" },
+  "run.left": { "ru": "осталось {0}", "en": "{0} left" },
   "run.wait": { "ru": "Можно отойти. Окно не закрывай.", "en": "You can step away. Keep this window open." },
   "run.confirm": { "ru": "Остановить? Нажми Ctrl+C ещё раз. Любая другая клавиша: продолжить.", "en": "Stop? Press Ctrl+C again. Any other key: keep going." },
   "run.stopping": { "ru": "Остановлюсь после текущего пункта.", "en": "Stopping after the current item." },

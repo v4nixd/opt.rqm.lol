@@ -9,7 +9,7 @@ function Write-RqmLog([string]$Text) {
 
 # winget draws spinners and progress bars, they only bury the useful lines.
 function Get-RqmLogText([string]$Text) {
-    @($Text -split '[\r\n]+' | Where-Object { $_ -match '\w' -and $_ -notmatch '[\u2588\u2592]' } | ForEach-Object { $_.Trim() }) -join "`r`n"
+    @($Text -split '[\r\n]+' | Where-Object { $_ -match '\w' -and $_ -notmatch '[\u2588-\u2592]' } | ForEach-Object { $_.Trim() }) -join "`r`n"
 }
 
 function Save-RqmDownload([string]$Url, [string]$Path, [string]$Sha256) {
@@ -53,27 +53,69 @@ function Get-RqmWingetError([int]$Code) {
     'err.unknown'
 }
 
-# Waits in short steps and calls $RqmTick, so the menu can keep moving.
-function Invoke-RqmWinget([string[]]$Arguments) {
-    $out = [IO.Path]::GetTempFileName()
-    $err = [IO.Path]::GetTempFileName()
-    try {
-        $p = Start-Process (Get-RqmWingetPath) -ArgumentList $Arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
-        [void]$p.Handle # without this PowerShell 5.1 loses the exit code
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        while (-not $p.HasExited) {
-            if ($RqmTick) { & $RqmTick }
-            Start-Sleep -Milliseconds 100
-            if ($clock.Elapsed.TotalMinutes -gt $RqmTimeoutMinutes) {
-                Stop-Process -Id $p.Id -Force
-                throw "winget: no answer for $RqmTimeoutMinutes minutes"
-            }
+# Waits in short steps and tells $RqmTick what goes on, so the screen can keep moving.
+function Wait-RqmProcess($Process, [string]$Doing, [string]$File) {
+    [void]$Process.Handle # without this PowerShell 5.1 loses the exit code
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $Process.HasExited) {
+        if ($RqmTick) { if ($Doing -eq 'install') { & $RqmTick $Doing (Read-RqmFile $File) } else { & $RqmTick $Doing } }
+        Start-Sleep -Milliseconds 40
+        if ($clock.Elapsed.TotalMinutes -gt $RqmTimeoutMinutes) {
+            taskkill.exe /PID $Process.Id /T /F | Out-Null
+            throw "winget: no answer for $RqmTimeoutMinutes minutes"
         }
-        $text = (Read-RqmFile $out) + (Read-RqmFile $err)
-        Write-RqmLog "winget $Arguments -> $($p.ExitCode)`r`n$(Get-RqmLogText $text)"
-        [pscustomobject]@{ Code = $p.ExitCode; Output = $text }
     }
-    finally { Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue }
+}
+
+# winget holds its progress back until the end when it writes to a file. In a console it does not,
+# so a hidden console runs it and copies its screen to a file. No double quotes: this is a command line.
+$RqmConsoleScript = @'
+$ErrorActionPreference = 'Stop'
+$raw = $Host.UI.RawUI
+$raw.BufferSize = New-Object Management.Automation.Host.Size 160, 500
+$p = Start-Process $env:RQM_PROGRAM -ArgumentList $env:RQM_ARGUMENTS -NoNewWindow -PassThru
+$null = $p.Handle
+do {
+    $done = $p.WaitForExit(200)
+    $y = $raw.CursorPosition.Y
+    $cells = $raw.GetBufferContents((New-Object Management.Automation.Host.Rectangle 0, 0, 159, $y))
+    $lines = for ($r = 0; $r -le $y; $r++) { (-join $(for ($c = 0; $c -lt 160; $c++) { $cells[$r, $c].Character })).TrimEnd() }
+    try { [IO.File]::WriteAllBytes($env:RQM_SCREEN, [Text.Encoding]::UTF8.GetBytes($lines -join [Environment]::NewLine)) } catch { if ($done) { throw } }
+} until ($done)
+exit $p.ExitCode
+'@
+
+function Invoke-RqmConsole([string]$Program, [string[]]$Arguments) {
+    $screen = [IO.Path]::GetTempFileName()
+    try {
+        $env:RQM_PROGRAM = $Program
+        $env:RQM_ARGUMENTS = "$Arguments"
+        $env:RQM_SCREEN = $screen
+        $p = Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden -PassThru -ErrorAction Stop `
+            -ArgumentList '-NoProfile', '-Command', "`"$RqmConsoleScript`""
+        Wait-RqmProcess $p 'install' $screen
+        [pscustomobject]@{ Code = $p.ExitCode; Output = Read-RqmFile $screen }
+    }
+    finally {
+        Remove-Item Env:RQM_PROGRAM, Env:RQM_ARGUMENTS, Env:RQM_SCREEN -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $screen -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-RqmWinget([string[]]$Arguments) {
+    if ($Arguments[0] -eq 'install') { $r = Invoke-RqmConsole (Get-RqmWingetPath) $Arguments }
+    else {
+        $out = [IO.Path]::GetTempFileName()
+        $err = [IO.Path]::GetTempFileName()
+        try {
+            $p = Start-Process (Get-RqmWingetPath) -ArgumentList $Arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
+            Wait-RqmProcess $p 'check'
+            $r = [pscustomobject]@{ Code = $p.ExitCode; Output = (Read-RqmFile $out) + (Read-RqmFile $err) }
+        }
+        finally { Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue }
+    }
+    Write-RqmLog "winget $Arguments -> $($r.Code)`r`n$(Get-RqmLogText $r.Output)"
+    $r
 }
 
 function Install-RqmPackage([string]$PackageId, [string]$Location, [switch]$X86) {
@@ -95,9 +137,9 @@ function Wait-RqmPackage([string]$PackageId, [bool]$Installed) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while (-not (Test-RqmPackage $PackageId)) {
         if (-not $Installed -or $clock.Elapsed.TotalSeconds -ge $RqmSettleSeconds) { return $false }
-        for ($n = 0; $n -lt 10; $n++) {
-            if ($RqmTick) { & $RqmTick }
-            Start-Sleep -Milliseconds 100
+        for ($n = 0; $n -lt 25; $n++) {
+            if ($RqmTick) { & $RqmTick 'check' }
+            Start-Sleep -Milliseconds 40
         }
     }
     $true

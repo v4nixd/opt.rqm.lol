@@ -13,7 +13,7 @@ Describe 'menu frame' {
     }
     It 'fills the window exactly: <w> x <h>, <screen>' -ForEach @(
         @{ w = 90; h = 28; screen = 'menu' }, @{ w = 100; h = 30; screen = 'menu' }, @{ w = 237; h = 61; screen = 'menu' }
-        @{ w = 100; h = 30; screen = 'summary' }, @{ w = 100; h = 30; screen = 'progress' }, @{ w = 100; h = 30; screen = 'result' }
+        @{ w = 100; h = 30; screen = 'summary' }, @{ w = 100; h = 30; screen = 'progress' }, @{ w = 90; h = 28; screen = 'checking' }, @{ w = 100; h = 30; screen = 'result' }
         @{ w = 40; h = 10; screen = 'menu' }, @{ w = 1; h = 1; screen = 'menu' }
     ) {
         foreach ($lang in 'ru', 'en') {

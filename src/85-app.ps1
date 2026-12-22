@@ -70,14 +70,53 @@ function Step-RqmApp($View, [ConsoleKeyInfo]$Key) {
 
 function Show-RqmFrame($View) {
     $lines = @(Format-RqmFrame $View)
+    $page = "$($View.Screen)|$($View.Section)|$($View.Lang)"
+    $new = $page -ne $script:RqmPage
+    $script:RqmPage = $page
     if ($Host.UI.SupportsVirtualTerminal) {
         $e = [char]27
         $n = 0
-        [Console]::Write((($lines | ForEach-Object { $n++; "$e[$n;1H$_" }) -join '') + "$e[0m")
+        $lines = @($lines | ForEach-Object { $n++; "$e[$n;1H$_" })
+        # A new page rolls out from the top in about a tenth of a second. A key press cuts that short.
+        $steps = if ($new) { 7 } else { 1 }
+        for ($s = 0; $s -lt $steps; $s++) {
+            $from = [int][Math]::Floor($lines.Count * $s / $steps)
+            $to = [int][Math]::Floor($lines.Count * ($s + 1) / $steps) - 1
+            if ($to -ge $from) { [Console]::Write(($lines[$from..$to] -join '') + "$e[0m") }
+            if ($s -lt $steps - 1 -and -not (Test-RqmKey)) { Start-Sleep -Milliseconds 15 }
+        }
         return
     }
     # shortcut: the old console scrolls when its last cell is filled, so the bottom line is left out there.
     for ($n = 0; $n -lt $lines.Count - 1; $n++) { [Console]::SetCursorPosition(0, $n); [Console]::Write($lines[$n]) }
+}
+
+# Redraws only what moves. A whole frame takes too long to do this many times a second.
+function Show-RqmLive($View) {
+    if (-not $Host.UI.SupportsVirtualTerminal) { if ($View.Tick % 10 -eq 0) { Show-RqmFrame $View }; return }
+    if ($View.Width -lt $RqmMinWidth -or $View.Height -lt $RqmMinHeight) { return }
+    $script:RqmUseColor = $View.Color
+    $e = [char]27
+    $open = if ($View.Color) { "$e[48;2;$($RqmPalette.back)m$e[38;2;$($RqmPalette.text)m" } else { '' }
+    $inner = $View.Width - 4
+    $out = "$open$e[1;3H$(Format-RqmTitle $View)$e[2;3H$(Format-RqmPcLine $View $inner)"
+    if ($View.Screen -in 'progress', 'checking') {
+        $row = 5
+        foreach ($line in Format-RqmLive $View $inner) { $out += "$e[$row;3H$line$(' ' * ($inner - (Get-RqmVisibleLength $line)))"; $row++ }
+    }
+    [Console]::Write("$out$e[0m")
+}
+
+# One step of the animation: the clock, the smooth bar and the percent in the window title.
+function Step-RqmLive($View) {
+    $View.Tick++
+    $View.Now = Get-RqmNow
+    if ($View.Screen -eq 'progress') {
+        $View.Shown += ((Get-RqmOverall $View) - $View.Shown) * 0.25
+        $percent = [int][Math]::Floor($View.Shown * 100)
+        if ($percent -ne $script:RqmTitlePercent) { $script:RqmTitlePercent = $percent; [Console]::Title = "$percent% $($RqmGlyph.dot) Requiem Optimizer" }
+    }
+    Show-RqmLive $View
 }
 
 function Test-RqmKey { [Console]::KeyAvailable }
@@ -146,22 +185,36 @@ function Invoke-RqmRun($View, $State, [string]$StatePath, [object[]]$Plan) {
     $View.Step = 0
     $View.Stop = $null
     $View.Screen = 'progress'
+    $View.Now = $View.RunStart = Get-RqmNow
+    $View.Shown = 0.0
     # Invoke-RqmWinget calls this while it waits.
     $RqmTick = {
-        $View.Tick++
+        param($Doing, $Text)
+        $View.Now = Get-RqmNow
+        Update-RqmStage $View $Doing $Text
         [void](Read-RqmInput $View)
-        if ($View.Tick % 4 -eq 0) { Show-RqmFrame $View }
+        Step-RqmLive $View
     }
     $results = @(Invoke-RqmPlan $Plan $State $StatePath {
             param($Index, $Results)
             $View.Step = $Index
+            $View.Part = 0.0
+            $View.Now = Get-RqmNow
+            $View.Stage = New-RqmStage $(if ($Plan[$Index].Action -eq 'install') { 'find' } else { $Plan[$Index].Action }) $View.Now
             $View.Results = @($Results)
             [void](Read-RqmInput $View)
             Show-RqmFrame $View
+            # Settings take no time. Without this the bar would jump over them.
+            Step-RqmLive $View
             if ($View.Stop -eq 'yes') { 'stop' }
         })
-    if (Test-RqmNeedsExplorer $results) { Restart-RqmExplorer }
     $View.Results = $results
+    $View.Step = $Plan.Count
+    Show-RqmFrame $View
+    for ($n = 0; $n -lt 12; $n++) { Step-RqmLive $View; Start-Sleep -Milliseconds 25 }
+    if (Test-RqmNeedsExplorer $results) { Restart-RqmExplorer }
+    [Console]::Title = 'Requiem Optimizer'
+    $View.Now = Get-RqmNow
     $View.Cursor = [Math]::Max(0, @($results.Status).IndexOf('error'))
     $View.Screen = 'result'
     Clear-RqmKeys
@@ -169,17 +222,21 @@ function Invoke-RqmRun($View, $State, [string]$StatePath, [object[]]$Plan) {
 
 # From the menu to the summary: checks winget and what is installed, then builds the plan.
 function Invoke-RqmPrepare($View, $State, $Scan) {
-    $View.Notice = 'menu.checking'
+    $View.Notice = $null
+    $View.Screen = 'checking'
+    $View.Scanning = $false
+    $View.Now = $View.RunStart = Get-RqmNow
     Show-RqmFrame $View
+    $RqmTick = { Step-RqmLive $View }
     $wantsApps = @($View.Items | Where-Object { $_.type -eq 'winget' -and $View.Selection[$_.id] }).Count
     $View.NoWinget = [bool]($wantsApps -and -not (Initialize-RqmWinget))
     if (-not $Scan) { $Scan = Start-RqmScan }
     if ($Scan) {
         # Without an answer in a minute nothing counts as installed. winget itself then skips what is there.
-        [void]$Scan.Process.WaitForExit(60000)
+        while (-not $Scan.Process.HasExited -and $View.Now - $View.RunStart -lt 60) { & $RqmTick; Start-Sleep -Milliseconds 40 }
         $View.Installed = @(Read-RqmScan $Scan)
     }
-    $View.Notice = $null
+    $View.Screen = 'menu'
     $items = @($View.Items | Where-Object { -not $View.NoWinget -or $_.type -ne 'winget' })
     Set-RqmViewPlan $View @(New-RqmPlan $items $View.Selection $State $View.Installed)
     if ($View.NoWinget -and $View.Screen -eq 'menu') { $View.Notice = 'menu.nowinget' }
@@ -207,11 +264,13 @@ function Start-RqmApp($State, [string]$StatePath) {
         [Console]::CursorVisible = $false
         if ($vt) { [Console]::Write("$e[?1049h") } else { [Console]::Clear() }
         $scan = Start-RqmScan
+        $view.Scanning = [bool]$scan
         Show-RqmFrame $view
         while ($true) {
             if ($scan -and $scan.Process.HasExited) {
                 $view.Installed = @(Read-RqmScan $scan)
                 $scan = $null
+                $view.Scanning = $false
                 Show-RqmFrame $view
             }
             $action = Read-RqmInput $view
@@ -221,8 +280,10 @@ function Start-RqmApp($State, [string]$StatePath) {
                 'retry' { Invoke-RqmRun $view $State $StatePath @(Get-RqmRetryPlan $view.Plan $view.Results) }
                 'quit' { Save-RqmChoice $view $State $StatePath; return }
             }
-            if ($action -in 'run', 'retry') { $scan = Start-RqmScan }
-            if ($action -eq 'none') { Start-Sleep -Milliseconds 30 } else { Show-RqmFrame $view }
+            if ($action -in 'run', 'retry') { $scan = Start-RqmScan; $view.Scanning = [bool]$scan }
+            if ($action -ne 'none') { Show-RqmFrame $view }
+            elseif ($scan) { Step-RqmLive $view }
+            Start-Sleep -Milliseconds 30
         }
     }
     finally {
