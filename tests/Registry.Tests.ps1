@@ -117,7 +117,7 @@ Describe 'custom settings' {
     It 'reads the active power plan of this PC' { Get-RqmPowerPlan | Should -Match '^[0-9a-f-]{36}$' }
     It 'the shipped windows preset matches what was agreed' {
         $w = Get-RqmCatalog $RqmCatalogJson | Where-Object section -eq 'windows'
-        ($w | Where-Object { -not $_.default }).id | Should -Be @('w7', 'pc-signature')
+        ($w | Where-Object { -not $_.default }).id | Should -Be @('w7')
         $w.Count | Should -Be 22
         ($w | Where-Object id -eq 'power-plan').defaultLaptop | Should -BeExactly $false
         foreach ($i in $w) { $i.after | Should -BeIn 'none', 'explorer', 'signout', 'reboot' -Because $i.id }

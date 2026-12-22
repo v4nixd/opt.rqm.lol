@@ -89,9 +89,8 @@ Describe 'the shipped catalog' {
         $v = View (Pc @{ Edition = 'Core' })
         @(New-RqmPlan (Select-RqmStart $v) @{ 'home-pro' = $false } ([pscustomobject]@{ Applied = @{ 'home-pro' = @() } }) @()) | Should -BeNullOrEmpty
     }
-    It 'the PC signature is off by default and only writes texts Windows shows' {
+    It 'the PC signature only writes texts Windows shows' {
         $i = $all | Where-Object id -eq 'pc-signature'
-        $i.default | Should -BeFalse
         $i.section | Should -Be 'windows'
         $i.data.values.name | Should -Be @('Manufacturer', 'Model', 'SupportURL')
     }
@@ -99,6 +98,9 @@ Describe 'the shipped catalog' {
         'widgets' | Should -BeIn (View (Pc)).Items.id
         'widgets' | Should -Not -BeIn (View (Pc @{ IsAtlas = $true })).Items.id
         ($all | Where-Object id -eq 'w2').data.values.name | Should -Not -Contain 'AllowNewsAndInterests'
+    }
+    It 'ticks the translucent Start menu and the builder signature from the start' {
+        foreach ($id in 'mod-start', 'pc-signature') { ($all | Where-Object id -eq $id).default | Should -BeTrue -Because $id }
     }
     It 'keeps paragraphs apart' {
         Split-RqmText "one two`nthree" 20 | Should -Be @('one two', 'three')
