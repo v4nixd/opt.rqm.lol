@@ -36,6 +36,15 @@ Describe 'registry' {
         (Undo-RqmRegistry $r).Kept | Should -Be 1
         (Get-ItemProperty $k).D | Should -Be 7
     }
+    It 'undo counts a value that is already back as restored, not as changed by the person' {
+        $r = @(Set-RqmRegistry @(V 'G' 0) @())
+        Remove-ItemProperty $k 'G'
+        (Undo-RqmRegistry $r).Kept | Should -Be 0
+        [void](New-ItemProperty $k 'H' -Value 5 -PropertyType DWord)
+        $r = @(Set-RqmRegistry @(V 'H' 0) @())
+        Set-ItemProperty $k 'H' 5
+        (Undo-RqmRegistry $r).Kept | Should -Be 0
+    }
     It 'undo survives a trip through the state file' {
         [void](New-ItemProperty $k 'E' -Value 3 -PropertyType DWord)
         $s = Get-RqmState "$TestDrive\s.json"
@@ -95,6 +104,15 @@ Describe 'custom settings' {
         $script:active = 'aaaaaaaa-0000-0000-0000-000000000000'
         (Invoke-RqmCustom 'power-plan' 'undo' $r).Kept | Should -Be 1
         $script:active | Should -Be 'aaaaaaaa-0000-0000-0000-000000000000'
+    }
+    It 'reading the old value changes nothing' {
+        $script:active = '381b4222-f694-41f0-9685-ff5bb260df2e'
+        Mock Get-RqmPowerPlan { $script:active }
+        Mock Set-RqmPowerPlan { $script:active = $Guid }
+        $r = @(Invoke-RqmCustom 'power-plan' 'read' @())
+        $r[0].oldValue | Should -Be '381b4222-f694-41f0-9685-ff5bb260df2e'
+        $script:active | Should -Be '381b4222-f694-41f0-9685-ff5bb260df2e'
+        (Invoke-RqmCustom 'power-plan' 'undo' $r).Kept | Should -Be 0
     }
     It 'reads the active power plan of this PC' { Get-RqmPowerPlan | Should -Match '^[0-9a-f-]{36}$' }
     It 'the shipped windows preset matches what was agreed' {

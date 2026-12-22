@@ -42,8 +42,12 @@ function Test-RqmSupported([int]$Build, [string]$Architecture) { $Build -ge 2200
 
 function Get-RqmElevatedCommand([string]$ScriptPath, [string]$Sid) {
     $run = if ($ScriptPath) { "& '$($ScriptPath.Replace("'", "''"))'" } else { "irm $RqmUrl | iex" }
-    "`$RqmUserSid='$Sid'; $run"
+    # Without the first part the admin window would load modules from the user's Documents, where any program can put them.
+    "`$env:PSModulePath=`$PSHOME+'\Modules'; `$RqmUserSid='$Sid'; $run"
 }
+
+# One file per Windows user: most settings belong to the user, and so do their old values.
+function Get-RqmStatePath([string]$Folder, [string]$Sid) { Join-Path $Folder "state-$Sid.json" }
 
 # $AskedSid is set only in the window opened by the admin prompt.
 function Get-RqmBootAction([bool]$Supported, [bool]$Ready, [string]$AskedSid, [string]$Sid) {
@@ -87,7 +91,9 @@ function Start-Requiem {
     $mutex = New-Object Threading.Mutex $false, 'Global\RequiemOptimizer'
     $mine = try { $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $true }
     if (-not $mine) { Stop-RqmBoot 'boot.running' $lang; return }
+    $modules = $env:PSModulePath
     try {
+        $env:PSModulePath = "$PSHOME\Modules"
         Write-Host "`n  $(Get-RqmText 'boot.loading' $lang)"
         $Host.UI.RawUI.WindowTitle = 'Requiem Optimizer'
         # Next to the script, where only admins can write: the undo records are replayed with admin rights.
@@ -100,7 +106,7 @@ function Start-Requiem {
         }
         elseif (-not (Install-RqmLocalCopy $RqmUrl $folder)) { Write-RqmLog 'no local copy' }
         if (Test-Path -LiteralPath "$folder\requiem.ps1") { New-RqmLauncher ([Environment]::GetFolderPath('Desktop')) "$folder\requiem.ps1" }
-        $statePath = "$folder\state.json"
+        $statePath = Get-RqmStatePath $folder $user.User.Value
         Start-RqmApp (Get-RqmState $statePath) $statePath
     }
     catch {
@@ -108,6 +114,7 @@ function Start-Requiem {
         Stop-RqmBoot 'boot.crash' $lang "$_`n  $RqmLogPath"
     }
     finally {
+        $env:PSModulePath = $modules
         $mutex.ReleaseMutex()
         $mutex.Dispose()
     }

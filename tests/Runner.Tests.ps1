@@ -56,7 +56,7 @@ Describe 'runner' {
         $r = Invoke-RqmPlan @((Step (App 'steam') 'install'), (Step (App 'child' 'steam') 'install'), (Step (App 'discord') 'install')) $state $file {}
         $r.Id | Should -Be @('steam', 'child', 'discord')
         $r.Status | Should -Be @('error', 'skipped', 'done')
-        $r[0].Message | Should -Match 'code 5'
+        $r[0].Detail | Should -Match 'X.steam.*code 5'
     }
     It 'an app that was already there counts as done, whatever winget says' {
         Mock Install-RqmPackage { [pscustomobject]@{ Ok = $false; Message = 'code 5' } }
@@ -66,7 +66,8 @@ Describe 'runner' {
         Mock Install-RqmPackage { throw 'boom' } -ParameterFilter { $PackageId -eq 'X.steam' }
         $r = Invoke-RqmPlan @((Step (App 'steam') 'install'), (Step (App 'discord') 'install')) $state $file {}
         $r.Status | Should -Be @('error', 'done')
-        $r[0].Message | Should -Match 'boom'
+        $r[0].Message | Should -Be 'err.unknown'
+        $r[0].Detail | Should -Match 'boom'
     }
     It 'success without the app in place is an error' {
         Mock Test-RqmPackage { $false }
@@ -92,6 +93,37 @@ Describe 'runner' {
         $r = Invoke-RqmPlan @(Step $w 'undo') $state $file {}
         $r.Status | Should -Be 'done'
         $r.Message | Should -Be 'undo.kept'
+    }
+    It 'saves the old value before it changes anything' {
+        $k = 'TestRegistry:\order'
+        [void](New-Item $k); [void](New-ItemProperty $k 'A' -Value 7 -PropertyType DWord)
+        $w = [pscustomobject]@{ id = 'w1'; parent = $null; type = 'registry'; after = 'none'; data = [pscustomobject]@{ values = @([pscustomobject]@{ path = $k; name = 'A'; kind = 'DWord'; value = 1 }) } }
+        $script:onDisk = $null
+        Mock Set-RqmRegistry { $script:onDisk = (Get-RqmState $file).Applied['w1'][0].oldValue; throw 'power cut' }
+        [void](Invoke-RqmPlan @(Step $w 'apply') $state $file {})
+        $script:onDisk | Should -Be 7
+    }
+    It 'changes nothing when the old value cannot be saved, and goes on' {
+        $k = 'TestRegistry:\locked'
+        [void](New-Item $k); [void](New-ItemProperty $k 'A' -Value 7 -PropertyType DWord)
+        $w = [pscustomobject]@{ id = 'w1'; parent = $null; type = 'registry'; after = 'none'; data = [pscustomobject]@{ values = @([pscustomobject]@{ path = $k; name = 'A'; kind = 'DWord'; value = 1 }) } }
+        Mock Save-RqmState { throw 'file is locked' }
+        $r = Invoke-RqmPlan @((Step $w 'apply'), (Step $w 'apply')) $state $file {}
+        $r.Status | Should -Be @('error', 'error')
+        $r[0].Message | Should -Be 'err.save'
+        (Get-ItemProperty $k).A | Should -Be 7
+        $state.Applied.ContainsKey('w1') | Should -BeFalse
+    }
+    It 'a setting that failed for the first time does not count as applied' {
+        $w = [pscustomobject]@{ id = 'w1'; parent = $null; type = 'registry'; after = 'none'; data = [pscustomobject]@{ values = @([pscustomobject]@{ path = 'TestRegistry:\f'; name = 'A'; kind = 'DWord'; value = 1 }) } }
+        Mock New-ItemProperty { throw 'denied' }
+        (Invoke-RqmPlan @(Step $w 'apply') $state $file {}).Status | Should -Be 'error'
+        (Get-RqmState $file).Applied.ContainsKey('w1') | Should -BeFalse
+    }
+    It 'passes the install folder to the apps that need one' {
+        $i = App 'bnet'; $i.data | Add-Member location '%ProgramFiles(x86)%\Battle.net'
+        [void](Invoke-RqmPlan @(Step $i 'install') $state $file {})
+        Should -Invoke Install-RqmPackage -ParameterFilter { $Location -eq '%ProgramFiles(x86)%\Battle.net' }
     }
     It 'reports progress before every step and stops when asked' {
         $script:seen = @()
@@ -142,5 +174,29 @@ Describe 'winget' {
         $r.Output | Should -Match 'v\d+\.\d+'
         (Invoke-RqmWinget @('no-such-command')).Code | Should -Not -Be 0
         $script:ticks | Should -BeGreaterThan 0
+    }
+    It 'explains exit code <code> as <key>' -ForEach @(
+        @{ code = 0x8A150008; key = 'err.network' }, @{ code = 0x80072EE7; key = 'err.network' }, @{ code = 0x8A150107; key = 'err.network' }
+        @{ code = 0x8A150011; key = 'err.hash' }, @{ code = 0x8A150101; key = 'err.busy' }, @{ code = 0x8A150105; key = 'err.disk' }
+        @{ code = 0x8A15010A; key = 'err.reboot' }, @{ code = 0x8A150001; key = 'err.unknown' }, @{ code = 0; key = 'err.unknown' }
+    ) { Get-RqmWingetError $code | Should -Be $key }
+    It 'quotes the install folder and expands it' {
+        Mock Invoke-RqmWinget { $script:arguments = $Arguments; [pscustomobject]@{ Code = 0; Output = '' } }
+        [void](Install-RqmPackage 'A.B' '%ProgramFiles(x86)%\Battle.net')
+        "$arguments" | Should -Match ([regex]::Escape("--location `"${env:ProgramFiles(x86)}\Battle.net`""))
+        [void](Install-RqmPackage 'A.B')
+        "$arguments" | Should -Not -Match 'location'
+    }
+    It 'accepts winget <version>: <ok>' -ForEach @(
+        @{ version = 'v1.30.320'; ok = $true }, @{ version = 'v1.4.10173'; ok = $true }, @{ version = 'v1.2.10271'; ok = $false }
+        @{ version = ''; ok = $false }, @{ version = 'v2.0.1-preview'; ok = $true }
+    ) { Test-RqmWingetVersion $version | Should -Be $ok }
+    It 'runs winget from its protected folder, not from the one any program can write to' {
+        Get-RqmWingetPath | Should -BeLike "$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*\winget.exe"
+    }
+    It 'a winget that cannot start does not stop the program' {
+        Mock Get-RqmWingetPath { "$TestDrive\broken.exe" }
+        [IO.File]::WriteAllText("$TestDrive\broken.exe", 'not a program')
+        Start-RqmScan | Should -BeNullOrEmpty
     }
 }

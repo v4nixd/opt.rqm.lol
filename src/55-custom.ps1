@@ -16,7 +16,7 @@ function Set-RqmPowerPlan([string]$Guid) {
     if ($LASTEXITCODE) { throw "powercfg: $output" }
 }
 
-# apply returns undo records, undo returns { Restored; Kept }, test returns a bool.
+# read returns undo records without changing anything, apply returns them after the change, undo returns { Restored; Kept }, test returns a bool.
 function Invoke-RqmCustom([string]$Id, [string]$Action, [object[]]$Records) {
     & "Invoke-RqmCustom-$Id" $Action $Records
 }
@@ -28,6 +28,7 @@ function Invoke-RqmCustom-windowed-games([string]$Action, [object[]]$Records) {
     $now = if ($text -match "(?:^|;)$key=([^;]*)") { $Matches[1] }
     switch ($Action) {
         'test' { $now -eq '1' }
+        'read' { if ($Records) { $Records } else { [pscustomobject]@{ oldValue = $now } } }
         'apply' {
             $old = if ($Records) { $Records[0].oldValue } else { $now }
             $value = [pscustomobject]@{ path = $RqmDirectXPath; name = $name; kind = 'String'; value = Merge-RqmDirectXSettings $text $key '1' }
@@ -35,6 +36,7 @@ function Invoke-RqmCustom-windowed-games([string]$Action, [object[]]$Records) {
             [pscustomobject]@{ oldValue = $old }
         }
         'undo' {
+            if ($now -eq $Records[0].oldValue) { return [pscustomobject]@{ Restored = 1; Kept = 0 } }
             if ($now -ne '1') { return [pscustomobject]@{ Restored = 0; Kept = 1 } }
             $value = [pscustomobject]@{ path = $RqmDirectXPath; name = $name; kind = 'String'; value = Merge-RqmDirectXSettings $text $key $Records[0].oldValue }
             [void](Set-RqmRegistry @($value) @())
@@ -47,12 +49,14 @@ function Invoke-RqmCustom-power-plan([string]$Action, [object[]]$Records) {
     $now = Get-RqmPowerPlan
     switch ($Action) {
         'test' { $now -eq $RqmHighPerformance }
+        'read' { if ($Records) { $Records } else { [pscustomobject]@{ oldValue = $now } } }
         'apply' {
             $old = if ($Records) { $Records[0].oldValue } else { $now }
             Set-RqmPowerPlan $RqmHighPerformance
             [pscustomobject]@{ oldValue = $old }
         }
         'undo' {
+            if ($now -eq $Records[0].oldValue) { return [pscustomobject]@{ Restored = 1; Kept = 0 } }
             if ($now -ne $RqmHighPerformance) { return [pscustomobject]@{ Restored = 0; Kept = 1 } }
             Set-RqmPowerPlan $Records[0].oldValue
             [pscustomobject]@{ Restored = 1; Kept = 0 }

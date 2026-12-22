@@ -17,7 +17,7 @@ function New-RqmView([object[]]$Items, $System, [hashtable]$Selection, [string]$
         Items = $Items; System = $System; Selection = $Selection
         Section = $Items[0].section; Cursor = 0
         Installed = @(); Applied = @{}; Notice = $null
-        Plan = @(); Results = @(); Step = 0; Tick = 0; Stop = $null; LogPath = $null
+        Plan = @(); Results = @(); Step = 0; Tick = 0; Stop = $null; LogPath = $null; NoWinget = $false
     }
 }
 
@@ -134,6 +134,8 @@ function Format-RqmSummary($View, [int]$Width) {
         foreach ($l in Split-RqmText (($steps | ForEach-Object { $_.Item.title.$lang }) -join ', ') ($Width - 2)) { Add-RqmColor (Format-RqmCell "  $l" $Width) 'muted' }
         ''
     }
+    if ('install' -in $View.Plan.Action) { Add-RqmColor (Format-RqmCell (Get-RqmText 'sum.license' $lang) $Width) 'muted' }
+    if ($View.NoWinget) { foreach ($l in Split-RqmText (Get-RqmText 'menu.nowinget' $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
     $after = @($View.Plan | ForEach-Object { $_.Item.after })
     foreach ($a in 'explorer', 'signout', 'reboot') {
         if ($a -in $after) { foreach ($l in Split-RqmText (Get-RqmText "sum.$a" $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
@@ -186,6 +188,7 @@ function Format-RqmResult($View, [int]$Width, [int]$Height) {
     $r = $View.Results[$View.Cursor]
     $right = @(
         if ($r.Message) { New-RqmLines (Get-RqmText $r.Message $lang) 'text' $rest; $gap }
+        if ($r.Detail) { New-RqmLines $r.Detail 'muted' $rest; $gap }
         New-RqmLines "$(Get-RqmText 'res.log' $lang): $($View.LogPath)" 'muted' $rest
     )
     $head

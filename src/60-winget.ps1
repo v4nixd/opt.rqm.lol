@@ -21,12 +21,38 @@ function Read-RqmFile([string]$Path) {
     try { $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
+# The usual winget.exe lies in a folder any program can write to. This one only Windows can change.
+function Get-RqmWingetPath {
+    Get-AppxPackage Microsoft.DesktopAppInstaller |
+        Where-Object { $_.PackageFamilyName -eq 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe' -and $_.InstallLocation -like "$env:ProgramFiles\WindowsApps\*" } |
+        ForEach-Object { "$($_.InstallLocation)\winget.exe" } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
+
+# Older versions do not know --disable-interactivity.
+function Test-RqmWingetVersion([string]$Text) { $Text -match 'v(\d+\.\d+)' -and [version]$Matches[1] -ge [version]'1.4' }
+
+function Test-RqmWinget {
+    if (-not (Get-RqmWingetPath)) { return $false }
+    try { Test-RqmWingetVersion (Invoke-RqmWinget @('--version')).Output } catch { Write-RqmLog "winget: $_"; $false }
+}
+
+function Get-RqmWingetError([int]$Code) {
+    switch -Regex ('{0:X8}' -f $Code) {
+        '^80072|^8A150008$|^8A15000F$|^8A150107$' { return 'err.network' }
+        '^8A150011$' { return 'err.hash' }
+        '^8A15010[123]$' { return 'err.busy' }
+        '^8A150105$' { return 'err.disk' }
+        '^8A15010[9AB]$' { return 'err.reboot' }
+    }
+    'err.unknown'
+}
+
 # Waits in short steps and calls $RqmTick, so the menu can keep moving.
 function Invoke-RqmWinget([string[]]$Arguments) {
     $out = [IO.Path]::GetTempFileName()
     $err = [IO.Path]::GetTempFileName()
     try {
-        $p = Start-Process winget.exe -ArgumentList $Arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
+        $p = Start-Process (Get-RqmWingetPath) -ArgumentList $Arguments -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
         [void]$p.Handle # without this PowerShell 5.1 loses the exit code
         $clock = [Diagnostics.Stopwatch]::StartNew()
         while (-not $p.HasExited) {
@@ -44,14 +70,15 @@ function Invoke-RqmWinget([string[]]$Arguments) {
     finally { Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue }
 }
 
-function Install-RqmPackage([string]$PackageId) {
-    $r = Invoke-RqmWinget @('install', '--id', $PackageId, '-e', '--source', 'winget', '--silent',
-        '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
-    [pscustomobject]@{ Ok = $r.Code -eq 0; Message = 'winget 0x{0:X8}' -f $r.Code }
+function Install-RqmPackage([string]$PackageId, [string]$Location) {
+    $where = @(if ($Location) { '--location', "`"$([Environment]::ExpandEnvironmentVariables($Location))`"" })
+    $r = Invoke-RqmWinget (@('install', '--id', $PackageId, '-e', '--source', 'winget', '--silent',
+        '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity') + $where)
+    [pscustomobject]@{ Ok = $r.Code -eq 0; Code = $r.Code; Message = 'winget 0x{0:X8}' -f $r.Code }
 }
 
 function Test-RqmPackage([string]$PackageId) {
-    (Invoke-RqmWinget @('list', '--id', $PackageId, '-e', '--accept-source-agreements', '--disable-interactivity')).Code -eq 0
+    (Invoke-RqmWinget @('list', '--id', $PackageId, '-e', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')).Code -eq 0
 }
 
 function Read-RqmExport([string]$Path) {
@@ -64,11 +91,18 @@ function Read-RqmExport([string]$Path) {
 
 # Asking winget what is installed takes seconds, so it runs beside the menu.
 function Start-RqmScan {
-    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { return }
+    $winget = Get-RqmWingetPath
+    if (-not $winget) { return }
     $file = Join-Path ([IO.Path]::GetTempPath()) "rqm-$([guid]::NewGuid())"
-    $p = Start-Process winget.exe -NoNewWindow -PassThru -RedirectStandardOutput "$file.out" -RedirectStandardError "$file.err" -ArgumentList @(
-        'export', '-o', "`"$file.json`"", '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
-    [pscustomobject]@{ Process = $p; File = $file }
+    try {
+        $p = Start-Process $winget -NoNewWindow -PassThru -RedirectStandardOutput "$file.out" -RedirectStandardError "$file.err" -ErrorAction Stop -ArgumentList @(
+            'export', '-o', "`"$file.json`"", '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+        [pscustomobject]@{ Process = $p; File = $file }
+    }
+    catch {
+        Write-RqmLog "scan: $_"
+        Remove-Item "$file.out", "$file.err" -ErrorAction SilentlyContinue
+    }
 }
 
 function Stop-RqmScan($Scan) {
@@ -83,7 +117,7 @@ function Read-RqmScan($Scan) {
 }
 
 function Initialize-RqmWinget {
-    if (Get-Command winget.exe -ErrorAction SilentlyContinue) { return $true }
+    if (Test-RqmWinget) { return $true }
     $dir = Join-Path ([IO.Path]::GetTempPath()) "rqm-$([guid]::NewGuid())"
     [void](New-Item -ItemType Directory $dir)
     try {
@@ -94,8 +128,8 @@ function Initialize-RqmWinget {
         }
         Expand-Archive "$dir\DesktopAppInstaller_Dependencies.zip" "$dir\deps"
         $deps = (Get-ChildItem "$dir\deps\x64" -Filter *.appx).FullName
-        Add-AppxPackage "$dir\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -DependencyPath $deps -ErrorAction Stop
-        [bool](Get-Command winget.exe -ErrorAction SilentlyContinue)
+        Add-AppxPackage "$dir\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -DependencyPath $deps -ForceApplicationShutdown -ErrorAction Stop
+        Test-RqmWinget
     }
     catch { Write-RqmLog "winget setup: $_"; $false }
     finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }

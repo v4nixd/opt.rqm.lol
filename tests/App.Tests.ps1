@@ -83,6 +83,49 @@ Describe 'controls' {
     }
 }
 
+Describe 'before the summary' {
+    BeforeAll {
+        . "$PSScriptRoot/Load.ps1"
+        $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $true }
+        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        $state = [pscustomobject]@{ Lang = 'en'; Selection = @{}; Applied = @{}; Warning = $null }
+    }
+    BeforeEach {
+        $v = New-RqmView $items $system (New-RqmSelection $items $system @{}) 'en' 100 30 $true
+        $script:keys = 2
+        Mock Test-RqmKey { $script:keys -gt 0 }
+        Mock Read-RqmKey { $script:keys--; New-Object ConsoleKeyInfo ([char]13), ([ConsoleKey]::Enter), $false, $false, $false }
+        Mock Show-RqmFrame {}
+        Mock Start-RqmScan {}
+        Mock Initialize-RqmWinget { $true }
+        Mock Invoke-RqmPlan { @([pscustomobject]@{ Id = 'steam'; Status = 'done'; Message = $null; Detail = $null; After = 'none' }) }
+    }
+    It 'keys pressed while it was checking are thrown away' {
+        Invoke-RqmPrepare $v $state $null
+        $v.Screen | Should -Be 'summary'
+        $script:keys | Should -Be 0
+    }
+    It 'keys pressed at the end of a run do not skip the result' {
+        Invoke-RqmRun $v $state "$TestDrive\s.json" @([pscustomobject]@{ Item = $items[0]; Action = 'install' })
+        $v.Screen | Should -Be 'result'
+        $script:keys | Should -Be 0
+    }
+    It 'without winget the settings still go on, and the summary says why there are no apps' {
+        Mock Initialize-RqmWinget { $false }
+        Invoke-RqmPrepare $v $state $null
+        $v.Plan.Action | Should -Not -Contain 'install'
+        $v.Plan.Count | Should -BeGreaterThan 10
+        ((Format-RqmFrame $v) -join "`n") -replace "$([char]27)\[[0-9;]*m" | Should -Match 'Could not set up winget'
+    }
+    It 'without winget and without settings it stays in the menu with the reason' {
+        Mock Initialize-RqmWinget { $false }
+        foreach ($i in $items | Where-Object section -eq 'windows') { $v.Selection[$i.id] = $false }
+        Invoke-RqmPrepare $v $state $null
+        $v.Screen | Should -Be 'menu'
+        $v.Notice | Should -Be 'menu.nowinget'
+    }
+}
+
 Describe 'restart of the shell' {
     BeforeAll { . "$PSScriptRoot/Load.ps1" }
     It 'happens only after a finished step that needs it' {

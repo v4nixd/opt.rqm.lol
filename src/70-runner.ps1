@@ -19,25 +19,40 @@ function New-RqmPlan([object[]]$Items, [hashtable]$Selection, $State, [string[]]
     $install + $apply + $undo
 }
 
-# Returns a message key, or nothing. Throws when the step failed.
-function Invoke-RqmStep($Step, $State) {
+# Returns a message key, or nothing. Throws 'err.key|detail' when the step failed.
+function Invoke-RqmStep($Step, $State, [string]$StatePath) {
     $i = $Step.Item
     $records = @($State.Applied[$i.id] | Where-Object { $_ })
     switch ($Step.Action) {
         'install' {
             foreach ($id in $i.data.packages) {
-                $r = Install-RqmPackage $id
+                $r = Install-RqmPackage $id $i.data.location
                 # winget also reports "already installed" as a failure, so the check below decides.
-                if (-not (Test-RqmPackage $id)) { throw "$id`: $(if ($r.Ok) { 'not found after install' } else { $r.Message })" }
+                if (-not (Test-RqmPackage $id)) {
+                    $key = if ($r.Ok) { 'err.notfound' } else { Get-RqmWingetError $r.Code }
+                    throw "$key|$id`: $($r.Message)"
+                }
             }
             $State.Applied[$i.id] = @()
         }
         'apply' {
-            $State.Applied[$i.id] = @(
-                if ($i.type -eq 'registry') { Set-RqmRegistry $i.data.values $records }
-                else { Invoke-RqmCustom $i.data.handler 'apply' $records }
+            $had = $State.Applied.ContainsKey($i.id)
+            $before = @(
+                if ($i.type -eq 'registry') { Get-RqmRegistryRecords $i.data.values $records }
+                else { Invoke-RqmCustom $i.data.handler 'read' $records }
             )
-            if (-not (Test-RqmItem $i)) { throw 'the value did not stick' }
+            try {
+                # On disk before the change: a crash in between must not lose the old value.
+                $State.Applied[$i.id] = $before
+                try { Save-RqmState $State $StatePath } catch { throw "err.save|$_" }
+                if ($i.type -eq 'registry') { [void](Set-RqmRegistry $i.data.values $before) }
+                else { [void](Invoke-RqmCustom $i.data.handler 'apply' $before) }
+            }
+            catch {
+                if ($had) { $State.Applied[$i.id] = $records } else { $State.Applied.Remove($i.id) }
+                throw
+            }
+            if (-not (Test-RqmItem $i)) { throw 'err.notkept|' }
         }
         'undo' {
             $u = if ($i.type -eq 'registry') { Undo-RqmRegistry $records } else { Invoke-RqmCustom $i.data.handler 'undo' $records }
@@ -53,17 +68,22 @@ function Invoke-RqmPlan([object[]]$Plan, $State, [string]$StatePath, [scriptbloc
     $stopped = $false
     for ($n = 0; $n -lt $Plan.Count; $n++) {
         $step = $Plan[$n]
-        $r = [pscustomobject]@{ Id = $step.Item.id; Status = 'done'; Message = $null; After = $step.Item.after }
+        $r = [pscustomobject]@{ Id = $step.Item.id; Status = 'done'; Message = $null; Detail = $null; After = $step.Item.after }
         if (-not $stopped -and (& $OnProgress $n $results) -eq 'stop') { $stopped = $true }
         $parent = $results | Where-Object { $_.Id -eq $step.Item.parent -and $_.Status -ne 'done' }
         if ($stopped) { $r.Status = 'skipped'; $r.Message = 'run.stopped' }
         elseif ($parent) { $r.Status = 'skipped'; $r.Message = 'run.parent' }
         else {
-            try { $r.Message = Invoke-RqmStep $step $State }
-            catch { $r.Status = 'error'; $r.Message = "$_" }
-            Save-RqmState $State $StatePath
+            try { $r.Message = Invoke-RqmStep $step $State $StatePath }
+            catch {
+                $r.Status = 'error'
+                if ("$_" -match '^(err\.[a-z]+)\|(.*)') { $r.Message = $Matches[1]; $r.Detail = $Matches[2] }
+                else { $r.Message = 'err.unknown'; $r.Detail = "$_" }
+            }
+            try { Save-RqmState $State $StatePath }
+            catch { if ($r.Status -eq 'done') { $r.Status = 'error'; $r.Message = 'err.save'; $r.Detail = "$_" } }
         }
-        Write-RqmLog "$($step.Action) $($r.Id): $($r.Status) $($r.Message)"
+        Write-RqmLog "$($step.Action) $($r.Id): $($r.Status) $($r.Message) $($r.Detail)"
         $results += $r
     }
     $results

@@ -80,6 +80,12 @@ function Show-RqmFrame($View) {
     for ($n = 0; $n -lt $lines.Count - 1; $n++) { [Console]::SetCursorPosition(0, $n); [Console]::Write($lines[$n]) }
 }
 
+function Test-RqmKey { [Console]::KeyAvailable }
+function Read-RqmKey { [Console]::ReadKey($true) }
+
+# Keys pressed while the menu was busy must not confirm a screen nobody has seen yet.
+function Clear-RqmKeys { while (Test-RqmKey) { [void](Read-RqmKey) } }
+
 # Reads waiting keys and the window size. Returns the last action other than 'none'.
 function Read-RqmInput($View) {
     $action = 'none'
@@ -90,8 +96,8 @@ function Read-RqmInput($View) {
         [Console]::Clear()
         $dirty = $true
     }
-    while ($action -eq 'none' -and [Console]::KeyAvailable) {
-        $action = Step-RqmApp $View ([Console]::ReadKey($true))
+    while ($action -eq 'none' -and (Test-RqmKey)) {
+        $action = Step-RqmApp $View (Read-RqmKey)
         $dirty = $true
     }
     if ($dirty) { Show-RqmFrame $View }
@@ -133,6 +139,26 @@ function Invoke-RqmRun($View, $State, [string]$StatePath, [object[]]$Plan) {
     $View.Results = $results
     $View.Cursor = [Math]::Max(0, @($results.Status).IndexOf('error'))
     $View.Screen = 'result'
+    Clear-RqmKeys
+}
+
+# From the menu to the summary: checks winget and what is installed, then builds the plan.
+function Invoke-RqmPrepare($View, $State, $Scan) {
+    $View.Notice = 'menu.checking'
+    Show-RqmFrame $View
+    $wantsApps = @($View.Items | Where-Object { $_.type -eq 'winget' -and $View.Selection[$_.id] }).Count
+    $View.NoWinget = [bool]($wantsApps -and -not (Initialize-RqmWinget))
+    if (-not $Scan) { $Scan = Start-RqmScan }
+    if ($Scan) {
+        # Without an answer in a minute nothing counts as installed. winget itself then skips what is there.
+        [void]$Scan.Process.WaitForExit(60000)
+        $View.Installed = @(Read-RqmScan $Scan)
+    }
+    $View.Notice = $null
+    $items = @($View.Items | Where-Object { -not $View.NoWinget -or $_.type -ne 'winget' })
+    Set-RqmViewPlan $View @(New-RqmPlan $items $View.Selection $State $View.Installed)
+    if ($View.NoWinget -and $View.Screen -eq 'menu') { $View.Notice = 'menu.nowinget' }
+    Clear-RqmKeys
 }
 
 function Start-RqmApp($State, [string]$StatePath) {
@@ -163,22 +189,7 @@ function Start-RqmApp($State, [string]$StatePath) {
             }
             $action = Read-RqmInput $view
             switch ($action) {
-                'plan' {
-                    $view.Notice = 'menu.checking'
-                    Show-RqmFrame $view
-                    $wantsApps = @($view.Items | Where-Object { $_.type -eq 'winget' -and $view.Selection[$_.id] }).Count
-                    if ($wantsApps -and -not (Initialize-RqmWinget)) { $view.Notice = 'menu.nowinget' }
-                    else {
-                        if (-not $scan) { $scan = Start-RqmScan }
-                        if ($scan) {
-                            [void]$scan.Process.WaitForExit($RqmTimeoutMinutes * 60000)
-                            $view.Installed = @(Read-RqmScan $scan)
-                            $scan = $null
-                        }
-                        $view.Notice = $null
-                        Set-RqmViewPlan $view @(New-RqmPlan $view.Items $view.Selection $State $view.Installed)
-                    }
-                }
+                'plan' { Invoke-RqmPrepare $view $State $scan; $scan = $null }
                 'run' { Save-RqmChoice $view $State $StatePath; Invoke-RqmRun $view $State $StatePath $view.Plan }
                 'retry' { Invoke-RqmRun $view $State $StatePath @(Get-RqmRetryPlan $view.Plan $view.Results) }
                 'quit' { Save-RqmChoice $view $State $StatePath; return }

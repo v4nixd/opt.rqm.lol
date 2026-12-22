@@ -19,7 +19,7 @@ Describe 'menu frame' {
         foreach ($lang in 'ru', 'en') {
             $v = View @{ Width = $w; Height = $h; Screen = $screen; Lang = $lang }
             $v.Plan = @(New-RqmPlan $items $v.Selection ([pscustomobject]@{ Applied = @{} }) @())
-            $v.Results = @($v.Plan | ForEach-Object { [pscustomobject]@{ Id = $_.Item.id; Status = 'error'; Message = 'winget 0x8A150011 ' * 20; After = 'reboot' } })
+            $v.Results = @($v.Plan | ForEach-Object { [pscustomobject]@{ Id = $_.Item.id; Status = 'error'; Message = 'err.hash'; Detail = 'winget 0x8A150011 ' * 20; After = 'reboot' } })
             $frame = @(Format-RqmFrame $v)
             $frame.Count | Should -Be $h
             foreach ($l in $frame) { Get-RqmVisibleLength $l | Should -Be $w }
@@ -63,12 +63,16 @@ Describe 'menu frame' {
         $t | Should -Match 'Install: 10'
         $t | Should -Match 'Change: 17'
         $t | Should -Match 'restart'
+        $t | Should -Match 'license'
+        $v.Plan = @($v.Plan | Where-Object Action -eq 'apply')
+        Text (Format-RqmFrame $v) | Should -Not -Match 'license'
     }
     It 'the result shows the error of the chosen line and the log path' {
         $v = View @{ Screen = 'result'; LogPath = 'C:\log.txt'; Cursor = 0 }
-        $v.Results = @([pscustomobject]@{ Id = 'steam'; Status = 'error'; Message = 'winget 0x8A150011'; After = $null }, [pscustomobject]@{ Id = 'discord'; Status = 'done'; Message = $null; After = $null })
+        $v.Results = @([pscustomobject]@{ Id = 'steam'; Status = 'error'; Message = 'err.hash'; Detail = 'Valve.Steam: winget 0x8A150011'; After = $null }, [pscustomobject]@{ Id = 'discord'; Status = 'done'; Message = $null; After = $null })
         $t = Text (Format-RqmFrame $v)
         $t | Should -Match '0x8A150011'
+        $t | Should -Match 'did not match'
         $t | Should -Match 'C:\\log.txt'
         $t | Should -Match 'Done: 1'
     }
@@ -79,7 +83,7 @@ Describe 'menu frame' {
     }
     It 'every text the menu uses exists' {
         $keys = [regex]::Matches((Get-ChildItem "$PSScriptRoot/../src" -Filter *.ps1 | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n",
-            "'((?:section|key|menu|sum|run|undo|res|state|boot|small)\.[a-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+            "'((?:section|key|menu|sum|run|undo|res|state|boot|small|err)\.[a-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
         $keys.Count | Should -BeGreaterThan 15
         foreach ($k in $keys) { Get-RqmText $k 'en' | Should -Not -Be $k -Because 'it must be in strings.json' }
     }

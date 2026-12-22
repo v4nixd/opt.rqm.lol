@@ -65,12 +65,15 @@ Describe 'launcher' {
 
 Describe 'start' {
     BeforeAll { . "$PSScriptRoot/Load.ps1" }
+    It 'every Windows user has an own undo file' {
+        Get-RqmStatePath 'C:\x' 'S-1-5-21-1' | Should -Be 'C:\x\state-S-1-5-21-1.json'
+    }
     It 'supports only Windows 11 x64: build <build>, <arch>' -ForEach @(
         @{ build = 22631; arch = 'AMD64'; ok = $true }, @{ build = 19045; arch = 'AMD64'; ok = $false }, @{ build = 26100; arch = 'ARM64'; ok = $false }
     ) { Test-RqmSupported $build $arch | Should -Be $ok }
     It 'asks again for admin rights with the same user in mind' {
-        Get-RqmElevatedCommand '' 'S-1-5-21-1' | Should -BeExactly "`$RqmUserSid='S-1-5-21-1'; irm https://opt.rqm.lol | iex"
-        Get-RqmElevatedCommand "C:\O'Neil\r.ps1" 'S-1-5-21-1' | Should -BeExactly "`$RqmUserSid='S-1-5-21-1'; & 'C:\O''Neil\r.ps1'"
+        Get-RqmElevatedCommand '' 'S-1-5-21-1' | Should -BeExactly "`$env:PSModulePath=`$PSHOME+'\Modules'; `$RqmUserSid='S-1-5-21-1'; irm https://opt.rqm.lol | iex"
+        Get-RqmElevatedCommand "C:\O'Neil\r.ps1" 'S-1-5-21-1' | Should -BeExactly "`$env:PSModulePath=`$PSHOME+'\Modules'; `$RqmUserSid='S-1-5-21-1'; & 'C:\O''Neil\r.ps1'"
     }
     It 'stops with an explanation: <expected>' -ForEach @(
         @{ supported = $false; admin = $true; sid = $null; expected = 'boot.unsupported' }

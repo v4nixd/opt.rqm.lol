@@ -25,13 +25,14 @@
   "menu.undo": { "ru": "Галочка снята: старое значение вернётся.", "en": "Unchecked: the old value will be restored." },
   "menu.stays": { "ru": "Программа останется. Удалить её можно через Windows.", "en": "The app stays. You can remove it in Windows." },
   "menu.nothing": { "ru": "Нечего делать: всё выбранное уже готово.", "en": "Nothing to do: everything you chose is already in place." },
-  "menu.checking": { "ru": "Смотрю, что уже установлено…", "en": "Checking what is already installed…" },
-  "menu.nowinget": { "ru": "Не получилось подготовить winget, установщик Microsoft. Проверь интернет и попробуй ещё раз.", "en": "Could not set up winget, the Microsoft installer. Check your internet and try again." },
+  "menu.checking": { "ru": "Проверяю winget, установщик Microsoft, и что уже стоит. Если winget нет, он скачается.", "en": "Checking winget, the Microsoft installer, and what is already here. If winget is missing, it will be downloaded." },
+  "menu.nowinget": { "ru": "Не получилось подготовить winget, установщик Microsoft, поэтому программы не поставить. Проверь интернет и попробуй ещё раз.", "en": "Could not set up winget, the Microsoft installer, so apps cannot be installed. Check your internet and try again." },
 
   "sum.title": { "ru": "Проверь перед пуском", "en": "Check before you start" },
   "sum.install": { "ru": "Установить", "en": "Install" },
   "sum.apply": { "ru": "Изменить", "en": "Change" },
   "sum.undo": { "ru": "Вернуть как было", "en": "Restore" },
+  "sum.license": { "ru": "Устанавливая программы, ты принимаешь их лицензии.", "en": "By installing these apps you accept their license terms." },
   "sum.explorer": { "ru": "Панель задач моргнёт в конце, открытые папки закроются.", "en": "The taskbar will blink at the end and open folders will close." },
   "sum.signout": { "ru": "Для части настроек нужно выйти из системы.", "en": "Some settings need you to sign out." },
   "sum.reboot": { "ru": "Для части настроек нужна перезагрузка. Сама прога ПК не перезагрузит.", "en": "Some settings need a restart. This app will not restart your PC by itself." },
@@ -42,7 +43,7 @@
   "run.stopping": { "ru": "Остановлюсь после текущего пункта.", "en": "Stopping after the current item." },
   "run.stopped": { "ru": "остановлено", "en": "stopped" },
   "run.parent": { "ru": "не встала программа, от которой это зависит", "en": "the app this depends on failed" },
-  "undo.kept": { "ru": "Ты менял эту настройку сам, оставил как есть.", "en": "You changed this setting yourself, so it was left alone." },
+  "undo.kept": { "ru": "То, что ты менял сам, осталось как есть.", "en": "What you changed yourself was left alone." },
 
   "res.title": { "ru": "Итог", "en": "Result" },
   "res.done": { "ru": "Готово", "en": "Done" },
@@ -53,6 +54,16 @@
   "res.one.error": { "ru": "ошибка", "en": "error" },
   "res.log": { "ru": "Журнал", "en": "Log" },
 
+  "err.network": { "ru": "Не скачалось. Проверь интернет и нажми R.", "en": "The download failed. Check your internet and press R." },
+  "err.hash": { "ru": "Скачанный файл не совпал с проверенным, поэтому не установлен. Обычно помогает повторить через день.", "en": "The downloaded file did not match the verified one, so it was not installed. Trying again in a day usually helps." },
+  "err.busy": { "ru": "Мешает открытая программа или другая установка. Закрой их и нажми R.", "en": "An open app or another installation is in the way. Close them and press R." },
+  "err.disk": { "ru": "На диске не хватает места. Освободи его и нажми R.", "en": "The disk is full. Free some space and press R." },
+  "err.reboot": { "ru": "Сначала нужна перезагрузка. Потом запусти прогу ещё раз.", "en": "A restart is needed first. Then start this app again." },
+  "err.notfound": { "ru": "Установщик отработал, но программа не нашлась. Нажми R, чтобы повторить.", "en": "The installer finished, but the app was not found. Press R to try again." },
+  "err.notkept": { "ru": "Windows не сохранила эту настройку.", "en": "Windows did not keep this setting." },
+  "err.save": { "ru": "Не получилось записать файл с прошлыми значениями. Проверь место на диске и нажми R.", "en": "Could not write the file with earlier values. Check the disk space and press R." },
+  "err.unknown": { "ru": "Не получилось. Нажми R, чтобы повторить. Подробности в журнале.", "en": "This did not work. Press R to try again. Details are in the log." },
+
   "boot.loading": { "ru": "Requiem Optimizer загружается…", "en": "Requiem Optimizer is loading…" },
   "boot.unsupported": { "ru": "Нужна Windows 11 для обычных процессоров (x64). На этом ПК другая система.", "en": "This needs Windows 11 x64. This PC runs something else." },
   "boot.declined": { "ru": "Без прав администратора программы и настройки не поставить. Запусти ещё раз и нажми «Да».", "en": "Apps and settings need administrator rights. Start again and choose Yes." },
@@ -61,5 +72,5 @@
   "boot.crash": { "ru": "Прога сломалась. Всё, что уже сделано, сохранено.", "en": "Something broke. Everything already done is saved." },
   "boot.close": { "ru": "Enter: закрыть", "en": "Enter: close" },
 
-  "state.broken": { "ru": "Файл с прошлыми настройками повреждён. Он сохранён рядом как state.json.bad, откат старых изменений недоступен.", "en": "The file with earlier settings is damaged. It was kept as state.json.bad, earlier changes cannot be undone." }
+  "state.broken": { "ru": "Файл с прошлыми настройками повреждён. Он сохранён рядом с окончанием .bad, откат старых изменений недоступен.", "en": "The file with earlier settings is damaged. It was kept next to it with .bad at the end, earlier changes cannot be undone." }
 }
