@@ -113,20 +113,23 @@ Describe 'a JSON settings file' {
 Describe 'Arke settings' {
     BeforeAll {
         . "$PSScriptRoot/Load.ps1"
+        $RqmArke = "$TestDrive\arke.exe"
         $RqmArkeSettings = "$TestDrive\arke\settings.json"
+        'x' | Set-Content $RqmArke
         $item = [pscustomobject]@{ id = 'arke-set'; parent = $null; type = 'arke'; data = [pscustomobject]@{ settings = [pscustomobject]@{ theme = 'dark'; open_folders_in_arke = $true } } }
         function State { [pscustomobject]@{ Lang = 'en'; Selection = @{}; Applied = @{}; Warning = $null } }
         function Read-It { [IO.File]::ReadAllText($RqmArkeSettings) | ConvertFrom-Json }
         Mock Start-RqmArke { $script:calls += 'start' }
         Mock Stop-RqmArke { $script:calls += 'stop' }
         Mock Restore-RqmExplorer { $script:calls += 'explorer' }
+        Mock Invoke-RqmArke { $script:calls += $Argument }
     }
     BeforeEach { $script:calls = @(); Remove-Item "$TestDrive\arke" -Recurse -ErrorAction SilentlyContinue }
     It 'are written while Arke is closed' {
         $state = State
         $step = @(New-RqmPlan @($item) @{ 'arke-set' = $true } $state @())[0]
         Invoke-RqmStep $step $state "$TestDrive\s.json"
-        $calls | Should -Be @('stop', 'start')
+        $calls | Should -Be @('stop', '--register-elevated', 'start')
         (Read-It).theme | Should -Be 'dark'
         (Read-It).version | Should -Be 4
         @(New-RqmPlan @($item) @{ 'arke-set' = $true } $state @()).Count | Should -Be 0
@@ -143,7 +146,7 @@ Describe 'Arke settings' {
         (Read-It).theme | Should -Be 'light'
         (Read-It).open_folders_in_arke | Should -BeFalse
         (Read-It).pinned | Should -Be 'a'
-        $calls | Should -Be @('stop', 'explorer', 'start')
+        $calls | Should -Be @('stop', 'explorer', '--unregister-elevated', 'start')
     }
     It 'undo removes what was not there before' {
         $state = State
