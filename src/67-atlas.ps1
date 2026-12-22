@@ -28,6 +28,20 @@ function Save-RqmNetDrivers {
     'drivers.saved'
 }
 
+# The N editions are left out: their Pro takes another key.
+$RqmHomeEditions = 'Core', 'CoreSingleLanguage', 'CoreCountrySpecific'
+
+function Get-RqmEdition { [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID }
+
+# The key is the public one Microsoft gives out for this. It changes the edition and activates nothing.
+function Set-RqmPro {
+    $p = Start-Process "$env:windir\System32\changepk.exe" -ArgumentList '/ProductKey VK7JG-NPHTM-C97JM-9MPGT-3V66T' -PassThru -ErrorAction Stop
+    Wait-RqmProcess $p 'install'
+    $code = '0x{0:X8}' -f $p.ExitCode
+    Write-RqmLog "changepk -> $code"
+    if ($p.ExitCode -and (Get-RqmEdition) -in $RqmHomeEditions) { throw "err.edition|changepk: $code" }
+}
+
 # What Atlas needs, as { Ok; Key }. Only the installer of Atlas knows for sure.
 function Get-RqmAtlasChecks($System) {
     [pscustomobject]@{ Ok = $System.Edition -notmatch '^(Core|EnterpriseS|IoTEnterpriseS|Server)'; Key = 'atlas.edition' }

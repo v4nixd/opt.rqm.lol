@@ -31,6 +31,7 @@ function Invoke-RqmStep($Step, $State, [string]$StatePath) {
         'install' {
             if ($i.type -eq 'download') { Install-RqmDownload $i.data }
             if ($i.type -eq 'drivers') { Save-RqmNetDrivers }
+            if ($i.type -eq 'edition') { Set-RqmPro }
             # winget takes the 64-bit library for the 32-bit one an app asks for. The app's own install shows if this helped.
             foreach ($id in $i.data.x86) { [void](Install-RqmPackage $id -X86) }
             foreach ($id in $i.data.packages) {

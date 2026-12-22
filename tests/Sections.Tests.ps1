@@ -68,6 +68,33 @@ Describe 'the shipped catalog' {
             }
         }
     }
+    It 'offers Home to Pro only on Home, and never ticks it by itself' {
+        foreach ($e in 'Core', 'CoreSingleLanguage', 'CoreCountrySpecific') {
+            $v = View (Pc @{ Edition = $e })
+            'home-pro' | Should -BeIn $v.Items.id
+            $v.Selection['home-pro'] | Should -BeFalse
+        }
+        # The N editions need another key, and Atlas has replaced Windows by then.
+        foreach ($pc in (Pc), (Pc @{ Edition = 'CoreN' }), (Pc @{ Edition = 'Core'; IsAtlas = $true })) { 'home-pro' | Should -Not -BeIn (View $pc).Items.id }
+    }
+    It 'changes the edition last: Windows may restart right away' {
+        $v = View (Pc @{ Edition = 'Core' })
+        $v.Selection['home-pro'] = $true
+        $plan = @(New-RqmPlan (Select-RqmStart $v) $v.Selection ([pscustomobject]@{ Applied = @{} }) @())
+        $plan[-1].Item.id | Should -Be 'home-pro'
+        $v.Plan = $plan
+        (Format-RqmSummary $v 100) -join "`n" | Should -Match ([regex]::Escape((Get-RqmText 'sum.edition' 'ru')))
+    }
+    It 'does not try to go back to Home when it is unticked' {
+        $v = View (Pc @{ Edition = 'Core' })
+        @(New-RqmPlan (Select-RqmStart $v) @{ 'home-pro' = $false } ([pscustomobject]@{ Applied = @{ 'home-pro' = @() } }) @()) | Should -BeNullOrEmpty
+    }
+    It 'the PC signature is off by default and only writes texts Windows shows' {
+        $i = $all | Where-Object id -eq 'pc-signature'
+        $i.default | Should -BeFalse
+        $i.section | Should -Be 'windows'
+        $i.data.values.name | Should -Be @('Manufacturer', 'Model', 'SupportURL')
+    }
     It 'keeps paragraphs apart' {
         Split-RqmText "one two`nthree" 20 | Should -Be @('one two', 'three')
     }
@@ -167,5 +194,29 @@ Describe 'the disk for the network driver' {
             [pscustomobject]@{ DeviceID = 'F:'; DriveType = 3; FreeSpace = 9GB }
         }
         Get-RqmOtherDrive | Should -Be 'F:\'
+    }
+}
+
+Describe 'Home to Pro' {
+    BeforeAll {
+        . "$PSScriptRoot/Load.ps1"
+        Mock Wait-RqmProcess { }
+        Mock Write-RqmLog { }
+    }
+    It 'gives Windows the public Pro key' {
+        Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+        Mock Get-RqmEdition { 'Core' }
+        { Set-RqmPro } | Should -Not -Throw
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $FilePath -like '*\System32\changepk.exe' -and "$ArgumentList" -match '^/ProductKey VK7JG(-[0-9A-Z]{5}){4}$' }
+    }
+    It 'says what to do when Windows refuses' {
+        Mock Start-Process { [pscustomobject]@{ ExitCode = 0x803FA067 } }
+        Mock Get-RqmEdition { 'Core' }
+        { Set-RqmPro } | Should -Throw 'err.edition|*803FA067*'
+    }
+    It 'believes the edition, not the exit code' {
+        Mock Start-Process { [pscustomobject]@{ ExitCode = 1 } }
+        Mock Get-RqmEdition { 'Professional' }
+        { Set-RqmPro } | Should -Not -Throw
     }
 }

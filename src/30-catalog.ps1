@@ -11,8 +11,8 @@ function Test-RqmCatalog([object[]]$Items) {
         if ($i.parent -and $i.parent -notin $ids) { "$($i.id): unknown parent $($i.parent)" }
         elseif ($i.parent -and $ids.IndexOf($i.parent) -gt $ids.IndexOf($i.id)) { "$($i.id): parent $($i.parent) must come first" }
         if ($i.section -notin 'before', 'apps', 'mods', 'windows') { "$($i.id): unknown section $($i.section)" }
-        if ($i.type -notin 'winget', 'download', 'windhawk', 'arke', 'option', 'open', 'drivers', 'registry', 'custom') { "$($i.id): unknown type $($i.type)" }
-        foreach ($w in $i.when) { if ($w -notin 'nvidia', 'multimonitor', 'laptop', 'atlas', 'noatlas') { "$($i.id): unknown when $w" } }
+        if ($i.type -notin 'winget', 'download', 'windhawk', 'arke', 'option', 'open', 'drivers', 'edition', 'registry', 'custom') { "$($i.id): unknown type $($i.type)" }
+        foreach ($w in $i.when) { if ($w -notin 'nvidia', 'multimonitor', 'laptop', 'atlas', 'noatlas', 'home') { "$($i.id): unknown when $w" } }
         if ($i.type -eq 'winget' -and -not $i.data.packages) { "$($i.id): no packages" }
         if ($i.type -eq 'registry' -and -not $i.data.values) { "$($i.id): no values" }
         $needed = switch ($i.type) { 'download' { 'path'; if ($i.data.repo) { 'asset' } elseif ($i.data.signer) { 'url' } else { 'url', 'sha256' } } 'windhawk' { 'mod' } 'arke' { 'settings' } 'open' { 'urls' } 'option' { 'on', 'off' } }
@@ -25,7 +25,7 @@ function Test-RqmCatalog([object[]]$Items) {
 }
 
 # Apps get installed and stay. Everything else can be undone.
-function Test-RqmApp($Item) { $Item.type -in 'winget', 'download', 'drivers' }
+function Test-RqmApp($Item) { $Item.type -in 'winget', 'download', 'drivers', 'edition' }
 
 # Without winget: leaves out the apps it would install and what is ticked inside them.
 function Select-RqmPossible([object[]]$Items, [hashtable]$Selection, [string[]]$Installed) {
@@ -37,7 +37,7 @@ function Select-RqmPossible([object[]]$Items, [hashtable]$Selection, [string[]]$
 }
 
 function Test-RqmInstalled($Item, [string[]]$Installed) {
-    if ($Item.type -eq 'download') { Test-RqmDownload $Item.data } elseif ($Item.type -eq 'drivers') { $false } else { -not @($Item.data.packages | Where-Object { $_ -notin $Installed }).Count }
+    if ($Item.type -eq 'download') { Test-RqmDownload $Item.data } elseif ($Item.type -in 'drivers', 'edition') { $false } else { -not @($Item.data.packages | Where-Object { $_ -notin $Installed }).Count }
 }
 
 function Select-RqmVisible([object[]]$Items, $System) {
@@ -47,6 +47,7 @@ function Select-RqmVisible([object[]]$Items, $System) {
         laptop       = $System.IsLaptop
         atlas        = $System.IsAtlas
         noatlas      = -not $System.IsAtlas
+        home         = $System.Edition -in $RqmHomeEditions
     }
     $shown = @{}
     foreach ($i in $Items) {

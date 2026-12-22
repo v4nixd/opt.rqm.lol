@@ -165,7 +165,7 @@ function Format-RqmSummary($View, [int]$Width) {
     if ('install' -in $View.Plan.Action) { Add-RqmColor (Format-RqmCell (Get-RqmText 'sum.license' $lang) $Width) 'muted' }
     if ($View.NoWinget) { foreach ($l in Split-RqmText (Get-RqmText 'menu.nowinget' $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
     $after = @($View.Plan | ForEach-Object { $_.Item.after })
-    foreach ($a in 'explorer', 'signout', 'reboot') {
+    foreach ($a in 'explorer', 'signout', 'reboot', 'edition') {
         if ($a -in $after) { foreach ($l in Split-RqmText (Get-RqmText "sum.$a" $lang) $Width) { Add-RqmColor (Format-RqmCell $l $Width) 'warn' } }
     }
 }
@@ -195,7 +195,7 @@ function Format-RqmResult($View, [int]$Width, [int]$Height) {
         if ($n) { "$(Get-RqmText "res.$s" $lang): $n" }
     }
     $done = @($View.Results | Where-Object Status -eq 'done')
-    $note = if ('reboot' -in $done.After) { 'sum.reboot' } elseif ('signout' -in $done.After) { 'sum.signout' }
+    $note = if ('edition' -in $done.After) { 'res.edition' } elseif ('reboot' -in $done.After) { 'sum.reboot' } elseif ('signout' -in $done.After) { 'sum.signout' }
     $head = @(
         Add-RqmColor (Format-RqmCell "$(Get-RqmText 'res.title' $lang) $($RqmGlyph.dot) $(Format-RqmTime ($View.Now - $View.RunStart))" $Width) 'accent'
         Format-RqmCell ($counts -join "  $($RqmGlyph.dot)  ") $Width
