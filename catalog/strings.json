@@ -53,5 +53,13 @@
   "res.one.error": { "ru": "ошибка", "en": "error" },
   "res.log": { "ru": "Журнал", "en": "Log" },
 
+  "boot.loading": { "ru": "Requiem Optimizer загружается…", "en": "Requiem Optimizer is loading…" },
+  "boot.unsupported": { "ru": "Нужна Windows 11 для обычных процессоров (x64). На этом ПК другая система.", "en": "This needs Windows 11 x64. This PC runs something else." },
+  "boot.declined": { "ru": "Без прав администратора программы и настройки не поставить. Запусти ещё раз и нажми «Да».", "en": "Apps and settings need administrator rights. Start again and choose Yes." },
+  "boot.otheruser": { "ru": "Права администратора дал другой пользователь, поэтому настройки попали бы в его профиль. Войди в Windows под учётной записью администратора и запусти ещё раз.", "en": "Another user gave the administrator rights, so the settings would go to their profile. Sign in to Windows with an administrator account and start again." },
+  "boot.running": { "ru": "Requiem Optimizer уже открыт в другом окне.", "en": "Requiem Optimizer is already open in another window." },
+  "boot.crash": { "ru": "Прога сломалась. Всё, что уже сделано, сохранено.", "en": "Something broke. Everything already done is saved." },
+  "boot.close": { "ru": "Enter: закрыть", "en": "Enter: close" },
+
   "state.broken": { "ru": "Файл с прошлыми настройками повреждён. Он сохранён рядом как state.json.bad, откат старых изменений недоступен.", "en": "The file with earlier settings is damaged. It was kept as state.json.bad, earlier changes cannot be undone." }
 }

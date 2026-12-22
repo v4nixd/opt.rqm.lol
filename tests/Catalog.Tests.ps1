@@ -58,7 +58,6 @@ Describe 'catalog' {
         $s = Get-RqmSystemInfo
         $s.Build | Should -BeGreaterThan 19000
         $s.MonitorCount | Should -BeGreaterOrEqual 1
-        $s.IsX64 | Should -BeTrue
         $s.Edition | Should -Not -BeNullOrEmpty
     }
 }

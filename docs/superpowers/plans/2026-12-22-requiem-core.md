@@ -26,7 +26,7 @@
 
 - Код работает в Windows PowerShell 5.1. Нельзя: `??`, `?.`, тернарный оператор, `&&`, `ForEach-Object -Parallel`, `ConvertFrom-Json -AsHashtable`
 - Поддержка: Windows 11 x64
-- Имя: `Requiem Optimizer`. Папка: `%ProgramFiles%\Requiem Optimizer`. Данные: `%ProgramData%\Requiem Optimizer`
+- Имя: `Requiem Optimizer`. Папка: `%ProgramFiles%\Requiem Optimizer`. Данные лежат там же: `state.json` и `logs`
 - Адрес только с `https://`: `irm https://opt.rqm.lol | iex`. Без него `irm` пойдёт по незащищённому HTTP
 - Все функции с приставкой `Rqm`: `Get-RqmCatalog`
 - Любой видимый текст есть на `ru` и `en`
