@@ -42,6 +42,11 @@ function Invoke-RqmStep($Step, $State, [string]$StatePath) {
                 }
             }
             $State.Applied[$i.id] = @()
+            if ($i.data.start) {
+                Set-RqmJsonFiles @($i.data.json | Where-Object { $_ -and -not (Test-Path -LiteralPath (Expand-RqmPath $_.file)) })
+                Open-RqmStoreApp $i.data.start $i.data.tray
+                if ($i.data.welcome) { 'open.welcome' }
+            }
         }
         'apply' {
             $had = $State.Applied.ContainsKey($i.id)

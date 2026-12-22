@@ -51,6 +51,44 @@ Describe 'runner' {
         Mock Test-RqmPackage { $true }
         Mock Write-RqmLog {}
     }
+    It 'opens a store app once after installing it, so that it starts with Windows from then on' {
+        $RqmTrayIcons = 'TestRegistry:\Tray'
+        New-Item "$RqmTrayIcons\1" -Force | Set-ItemProperty -Name ExecutablePath -Value 'C:\a\Other.exe'
+        New-Item "$RqmTrayIcons\2" -Force | Set-ItemProperty -Name ExecutablePath -Value 'C:\a\Ear.exe'
+        Mock Start-RqmAsUser {}
+        $i = App 'ear'
+        $i.data | Add-Member start 'Family!Ear'
+        $i.data | Add-Member tray 'Ear.exe'
+        $i.data | Add-Member welcome $true
+        $r = Invoke-RqmPlan @(Step $i 'install') $state $file {}
+        $r.Status | Should -Be 'done'
+        $r.Message | Should -Be 'open.welcome'
+        Should -Invoke Start-RqmAsUser -Times 1 -Exactly -ParameterFilter { $Program -eq 'shell:AppsFolder\Family!Ear' }
+        (Get-ItemProperty "$RqmTrayIcons\2").IsPromoted | Should -Be 1
+        (Get-ItemProperty "$RqmTrayIcons\1").IsPromoted | Should -BeNullOrEmpty
+    }
+    It 'prepares the settings of a store app before opening it, but keeps the ones already there' {
+        $script:seen = $null
+        Mock Start-RqmAsUser { $script:seen = [IO.File]::ReadAllText("$TestDrive\tb\settings.json") }
+        $i = App 'tb'
+        $i.data | Add-Member start 'Family!TB'
+        $i.data | Add-Member json @([pscustomobject]@{ file = "$TestDrive\tb\settings.json"; set = [pscustomobject]@{ 'desktop.accent' = 'acrylic' } })
+        $r = Invoke-RqmPlan @(Step $i 'install') $state $file {}
+        $r.Status | Should -Be 'done' -Because $r.Detail
+        $r.Message | Should -BeNullOrEmpty
+        ($script:seen | ConvertFrom-Json).desktop.accent | Should -Be 'acrylic'
+        [IO.File]::WriteAllText("$TestDrive\tb\settings.json", '// mine')
+        (Invoke-RqmPlan @(Step $i 'install') $state $file {}).Status | Should -Be 'done'
+        $script:seen | Should -Be '// mine'
+    }
+    It 'an app whose tray icon never appears still counts as installed' {
+        $RqmTrayIcons = 'TestRegistry:\None'
+        Mock Start-RqmAsUser {}
+        $i = App 'ear'
+        $i.data | Add-Member start 'Family!Ear'
+        $i.data | Add-Member tray 'Ear.exe'
+        (Invoke-RqmPlan @(Step $i 'install') $state $file {}).Status | Should -Be 'done'
+    }
     It 'one failure does not stop the rest, and its child is skipped' {
         Mock Install-RqmPackage { [pscustomobject]@{ Ok = $false; Message = 'code 5' } } -ParameterFilter { $PackageId -eq 'X.steam' }
         Mock Test-RqmPackage { $false } -ParameterFilter { $PackageId -eq 'X.steam' }

@@ -97,6 +97,7 @@
   "menu.opened": { "ru": "открывали", "en": "opened" },
   "menu.device": { "ru": "устройство есть", "en": "device found" },
   "open.next": { "ru": "Страница открыта. Последнюю кнопку на ней нажми сам.", "en": "The page is open. Press the last button on it yourself." },
+  "open.welcome": { "ru": "Открылось его окно приветствия: нажми «Закрыть». Дальше он запускается сам вместе с Windows.", "en": "Its welcome window is open: press Close. After that it starts with Windows by itself." },
   "drivers.saved": { "ru": "Драйвер лежит на другом диске в папке Requiem Drivers.", "en": "The driver is on another disk, in the Requiem Drivers folder." },
   "drivers.builtin": { "ru": "Сохранять нечего: драйвер сети уже есть в самой Windows.", "en": "Nothing to save: Windows brings its own network driver." },
   "err.drive": { "ru": "Диск C сотрётся, а другого нет. Вставь флешку и нажми R.", "en": "Disk C will be wiped and there is no other one. Plug in a USB stick and press R." },

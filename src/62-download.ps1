@@ -68,11 +68,7 @@ function Install-RqmDownload($Data) {
         }
         Write-RqmLog "$($source.url) -> $code"
         if (-not (Test-RqmDownload $Data)) { throw "err.notfound|$($source.url): $code" }
-        foreach ($j in $Data.json) {
-            $set = @{}
-            foreach ($p in $j.set.PSObject.Properties) { $set[$p.Name] = $p.Value }
-            Set-RqmJson (Expand-RqmPath $j.file) $set
-        }
+        Set-RqmJsonFiles $Data.json
         if ($Data.shortcut) { New-RqmShortcut "$([Environment]::GetFolderPath('Programs'))\$($Data.shortcut).lnk" $path }
     }
     finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
@@ -114,6 +110,14 @@ function Set-RqmJson([string]$Path, [hashtable]$Settings) {
     Save-RqmJson $Path $data
 }
 
+function Set-RqmJsonFiles([object[]]$Files) {
+    foreach ($j in $Files) {
+        $set = @{}
+        foreach ($p in $j.set.PSObject.Properties) { $set[$p.Name] = $p.Value }
+        Set-RqmJson (Expand-RqmPath $j.file) $set
+    }
+}
+
 # Through the desktop, so the app does not get the admin rights of this program.
 function Start-RqmAsUser([string]$Program, [string]$Arguments) {
     try {
@@ -121,6 +125,22 @@ function Start-RqmAsUser([string]$Program, [string]$Arguments) {
         $desktop.Document.Application.ShellExecute($Program, $Arguments)
     }
     catch { Write-RqmLog "start $Program`: $_"; Start-Process explorer.exe "`"$Program`"" }
+}
+
+$RqmTrayIcons = 'HKCU:\Control Panel\NotifyIconSettings'
+
+# A store app starts with Windows only after it has been opened once.
+# $Tray is the program whose icon goes next to the clock instead of the hidden part of the tray.
+function Open-RqmStoreApp([string]$AppId, [string]$Tray) {
+    Start-RqmAsUser "shell:AppsFolder\$AppId" ''
+    if (-not $Tray) { return }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($RqmTick) { & $RqmTick 'check' }
+        Start-Sleep -Milliseconds 40
+        $icon = Get-ChildItem $RqmTrayIcons -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('ExecutablePath') -like "*\$Tray" }
+    } until ($icon -or $clock.Elapsed.TotalSeconds -ge [Math]::Min(20, $RqmSettleSeconds))
+    if ($icon) { foreach ($i in $icon) { [void](New-ItemProperty $i.PSPath -Name IsPromoted -Value 1 -PropertyType DWord -Force) } } else { Write-RqmLog "no tray icon of $Tray" }
 }
 
 function Get-RqmRegisteredApp([string]$Name) {
