@@ -21,7 +21,7 @@ function New-RqmStage([string]$Phase, [double]$Now) {
     [pscustomobject]@{ Phase = $Phase; Since = $Now; Got = 0.0; Total = 0.0; Percent = 0; Speed = 0.0; Samples = @() }
 }
 
-# $Doing is install, with what winget has printed so far, or check.
+# $Doing is install, with what winget has printed so far, or the name of another phase.
 function Update-RqmStage($View, [string]$Doing, [string]$Text) {
     $now = $View.Now
     if ($Doing -ne 'install') {

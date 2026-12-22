@@ -23,6 +23,22 @@ Describe 'catalog' {
         ($items | Where-Object default).id | Sort-Object | Should -Be @(
             'archivers', 'discord', 'eartrumpet', 'fileconverter', 'helium', 'lightshot', 'steam', 'translucenttb', 'vcredist', 'wiztree')
     }
+    It 'every mod option belongs to a mod and changes the same settings on and off' {
+        $all = @(Get-RqmCatalog $RqmCatalogJson)
+        $options = @($all | Where-Object type -eq 'option')
+        $options.Count | Should -BeGreaterThan 5
+        foreach ($o in $options) { ($o.data.on.PSObject.Properties.Name | Sort-Object) -join ',' | Should -Be (($o.data.off.PSObject.Properties.Name | Sort-Object) -join ',') }
+    }
+    It 'reports a <type> item without <what>' -ForEach @(
+        @{ type = 'download'; what = 'url'; data = @{ sha256 = '0' * 64; path = 'x' } }
+        @{ type = 'download'; what = 'sha256'; data = @{ url = 'https://x'; path = 'x' } }
+        @{ type = 'windhawk'; what = 'mod'; data = @{} }
+        @{ type = 'option'; what = 'on'; data = @{ off = 1 } }
+    ) { (Test-RqmCatalog @(New-Item2 'a' @{ type = $type; data = [pscustomobject]$data })) -join ' ' | Should -Match "a: no $what" }
+    It 'reports an option that needs an unknown item' {
+        $i = New-Item2 'a' @{ type = 'option'; data = [pscustomobject]@{ on = 1; off = 1; needs = 'zzz' } }
+        (Test-RqmCatalog @($i)) -join ' ' | Should -Match 'a: needs unknown zzz'
+    }
     It 'reports a duplicate id' {
         (Test-RqmCatalog @((New-Item2 'steam'), (New-Item2 'steam'))) -join ' ' | Should -Match 'duplicate id: steam'
     }

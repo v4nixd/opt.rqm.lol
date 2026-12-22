@@ -12,7 +12,8 @@ Describe 'controls' {
 
     It 'right and left go round the sections and reset the cursor' {
         $v.Cursor = 5
-        Press RightArrow; $v.Section | Should -Be 'windows'; $v.Cursor | Should -Be 0
+        Press RightArrow; $v.Section | Should -Be 'mods'; $v.Cursor | Should -Be 0
+        Press RightArrow; $v.Section | Should -Be 'windows'
         Press RightArrow; $v.Section | Should -Be 'apps'
         Press LeftArrow; $v.Section | Should -Be 'windows'
     }
@@ -114,13 +115,13 @@ Describe 'before the summary' {
     It 'without winget the settings still go on, and the summary says why there are no apps' {
         Mock Initialize-RqmWinget { $false }
         Invoke-RqmPrepare $v $state $null
-        $v.Plan.Action | Should -Not -Contain 'install'
+        ($v.Plan.Item | Where-Object type -eq 'winget') | Should -BeNullOrEmpty
         $v.Plan.Count | Should -BeGreaterThan 10
         ((Format-RqmFrame $v) -join "`n") -replace "$([char]27)\[[0-9;]*m" | Should -Match 'Could not set up winget'
     }
     It 'without winget and without settings it stays in the menu with the reason' {
         Mock Initialize-RqmWinget { $false }
-        foreach ($i in $items | Where-Object section -eq 'windows') { $v.Selection[$i.id] = $false }
+        foreach ($i in $items | Where-Object section -ne 'apps') { $v.Selection[$i.id] = $false }
         Invoke-RqmPrepare $v $state $null
         $v.Screen | Should -Be 'menu'
         $v.Notice | Should -Be 'menu.nowinget'

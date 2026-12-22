@@ -35,7 +35,7 @@ Describe 'menu frame' {
         $t = Text (Format-RqmFrame (View))
         $t | Should -Match 'REQUIEM OPTIMIZER'
         $t | Should -Match 'Windows 11 Pro'
-        $t | Should -Match 'Apps\s+Windows'
+        $t | Should -Match 'Apps\s+Mods\s+Windows'
         $t | Should -Not -Match 'Before Atlas'
     }
     It 'scrolls so the cursor stays visible' {
@@ -60,8 +60,8 @@ Describe 'menu frame' {
         $v = View @{ Screen = 'summary' }
         $v.Plan = @(New-RqmPlan $items $v.Selection ([pscustomobject]@{ Applied = @{} }) @())
         $t = Text (Format-RqmFrame $v)
-        $t | Should -Match 'Install: 10'
-        $t | Should -Match 'Change: 17'
+        $t | Should -Match 'Install: 11'
+        $t | Should -Match 'Change: 24'
         $t | Should -Match 'restart'
         $t | Should -Match 'license'
         $v.Plan = @($v.Plan | Where-Object Action -eq 'apply')
@@ -86,5 +86,28 @@ Describe 'menu frame' {
             "'((?:section|key|menu|sum|run|undo|res|state|boot|small|err)\.[a-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
         $keys.Count | Should -BeGreaterThan 15
         foreach ($k in $keys) { Get-RqmText $k 'en' | Should -Not -Be $k -Because 'it must be in strings.json' }
+    }
+}
+
+Describe 'the mods section' {
+    BeforeAll {
+        . "$PSScriptRoot/Load.ps1"
+        $system = [pscustomobject]@{ Build = 26200; Edition = 'Professional'; IsLaptop = $false; HasNvidia = $true; MonitorCount = 2; IsAtlas = $true }
+        $items = @(Get-RqmCatalog $RqmCatalogJson)
+        function Text { ((Format-RqmFrame $v) -join "`n") -replace "$([char]27)\[[0-9;]*m" }
+    }
+    BeforeEach { $v = New-RqmView $items $system (New-RqmSelection $items $system @{}) 'en' 100 40 $true; $v.Section = 'mods' }
+    It 'indents a mod under Windhawk and an option under its mod' {
+        $lines = (Text) -split "`n"
+        $at = foreach ($t in 'Windhawk', 'Clean tray', 'Hide battery') { (@($lines | Where-Object { $_ -match "\[.\] $t" })[0]).IndexOf('[') }
+        $at[1] - $at[0] | Should -Be 4
+        $at[2] - $at[1] | Should -Be 4
+    }
+    It 'says that an unchecked mod will be switched off' {
+        $v.Applied = @{ 'mod-click' = @() }
+        $v.Selection['mod-click'] = $false
+        $v.Cursor = 1
+        Text | Should -Match 'the mod will be switched off'
+        Text | Should -Match 'Middle click to close\s+undo'
     }
 }

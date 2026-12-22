@@ -12,9 +12,9 @@ Describe 'local copy' {
     BeforeEach {
         $dir = "$TestDrive\$([guid]::NewGuid())"
         $script:version = "{`"version`":`"1.0.0`",`"sha256`":`"$(Hash $remote)`"}"
-        Mock Invoke-WebRequest {
-            $text = if ("$Uri" -like '*version.json') { $script:version } else { $script:remote }
-            [IO.File]::WriteAllText($OutFile, $text, $utf8)
+        Mock Receive-RqmFile {
+            $text = if ($Url -like '*version.json') { $script:version } else { $script:remote }
+            [IO.File]::WriteAllText($Path, $text, $utf8)
         }
     }
     It 'is saved with a BOM, without it PowerShell 5.1 breaks Russian text' {
@@ -44,7 +44,7 @@ Describe 'local copy' {
         @(Get-ChildItem $dir).Count | Should -Be 1
     }
     It 'no network: failed, without an exception' {
-        Mock Invoke-WebRequest { throw 'no network' }
+        Mock Receive-RqmFile { throw 'no network' }
         Update-RqmLocalCopy $url $dir | Should -Be 'failed'
         Install-RqmLocalCopy $url $dir | Should -BeFalse
     }

@@ -21,6 +21,8 @@
 
   "menu.installed": { "ru": "установлено", "en": "installed" },
   "menu.applied": { "ru": "включено", "en": "applied" },
+  "menu.back": { "ru": "откат", "en": "undo" },
+  "menu.modoff": { "ru": "Галочка снята: мод выключится.", "en": "Unchecked: the mod will be switched off." },
   "menu.signout": { "ru": "Заработает после выхода из системы.", "en": "Takes effect after you sign out." },
   "menu.reboot": { "ru": "Заработает после перезагрузки.", "en": "Takes effect after a restart." },
   "menu.undo": { "ru": "Галочка снята: старое значение вернётся.", "en": "Unchecked: the old value will be restored." },
@@ -49,6 +51,7 @@
   "run.install": { "ru": "Устанавливаю", "en": "Installing" },
   "run.check": { "ru": "Проверяю, что всё встало", "en": "Checking that it is in place" },
   "run.apply": { "ru": "Меняю настройку", "en": "Changing the setting" },
+  "run.mod": { "ru": "Ставлю мод и настройки", "en": "Setting up the mod" },
   "run.undo": { "ru": "Возвращаю как было", "en": "Restoring the old value" },
   "run.finish": { "ru": "Заканчиваю", "en": "Finishing" },
   "run.size": { "ru": "{0} из {1} МБ", "en": "{0} of {1} MB" },

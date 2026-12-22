@@ -61,7 +61,7 @@ function Step-RqmApp($View, [ConsoleKeyInfo]$Key) {
         }
         'Spacebar' {
             $id = $items[$View.Cursor].id
-            Set-RqmSelection $View.Selection $View.Items $id (-not $View.Selection[$id])
+            Set-RqmSelection $View.Selection $View.Items $id (-not $View.Selection[$id]) (New-RqmSelection $View.Items $View.System @{})
         }
         'S' { return 'plan' }
     }

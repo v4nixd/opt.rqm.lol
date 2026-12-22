@@ -98,11 +98,14 @@ function New-RqmLines([string]$Text, [string]$Color, [int]$Width) {
 function Format-RqmMenu($View, [int]$Width, [int]$Height) {
     $lang = $View.Lang
     $items = @(Get-RqmSectionItems $View)
+    $depth = @{}
     $rows = foreach ($i in $items) {
         $on = $View.Selection[$i.id]
-        $ready = if ($i.type -eq 'winget') { -not @($i.data.packages | Where-Object { $_ -notin $View.Installed }).Count } else { $View.Applied.ContainsKey($i.id) }
-        $note = if (-not $ready) { '' } elseif ($i.type -eq 'winget') { Get-RqmText 'menu.installed' $lang } else { Get-RqmText 'menu.applied' $lang }
-        $indent = if ($i.parent) { '    ' } else { '' }
+        $app = Test-RqmApp $i
+        $ready = if ($app) { Test-RqmInstalled $i $View.Installed } else { $View.Applied.ContainsKey($i.id) }
+        $note = if (-not $ready) { '' } elseif ($app) { Get-RqmText 'menu.installed' $lang } elseif ($on) { Get-RqmText 'menu.applied' $lang } else { Get-RqmText 'menu.back' $lang }
+        $depth[$i.id] = if ($i.parent) { $depth[$i.parent] + 1 } else { 0 }
+        $indent = '    ' * $depth[$i.id]
         $color = if ($on) { 'accent' } else { 'muted' }
         $mark = if ($on) { $RqmGlyph.box } else { ' ' }
         [pscustomobject]@{ Mark = "$indent[$mark] "; Text = $i.title.$lang; Note = $note; Color = $color }
@@ -117,7 +120,7 @@ function Format-RqmMenu($View, [int]$Width, [int]$Height) {
         New-RqmLines $item.desc.$lang 'text' $rest
         if ($item.after -in 'signout', 'reboot') { $gap; New-RqmLines (Get-RqmText "menu.$($item.after)" $lang) 'muted' $rest }
         if (-not $View.Selection[$item.id]) {
-            if ($View.Applied.ContainsKey($item.id) -and $item.type -ne 'winget') { $gap; New-RqmLines (Get-RqmText 'menu.undo' $lang) 'warn' $rest }
+            if ($View.Applied.ContainsKey($item.id) -and -not (Test-RqmApp $item)) { $gap; New-RqmLines (Get-RqmText $(if ($item.type -eq 'windhawk') { 'menu.modoff' } else { 'menu.undo' }) $lang) 'warn' $rest }
             elseif (@($rows)[$View.Cursor].Note) { $gap; New-RqmLines (Get-RqmText 'menu.stays' $lang) 'muted' $rest }
         }
     )

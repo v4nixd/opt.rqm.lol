@@ -1,18 +1,20 @@
-function Test-RqmItem($Item) {
+function Test-RqmItem($Item, [hashtable]$Settings) {
     if ($Item.type -eq 'registry') { Test-RqmRegistry $Item.data.values }
+    elseif ($Item.type -eq 'windhawk') { Test-RqmMod $Item.data.mod $Settings }
     else { Invoke-RqmCustom $Item.data.handler 'test' }
 }
 
 function New-RqmPlan([object[]]$Items, [hashtable]$Selection, $State, [string[]]$Installed) {
     $install = @(); $apply = @(); $undo = @()
     foreach ($i in $Items) {
+        if ($i.type -eq 'option') { continue } # part of its mod
         $applied = $State.Applied.ContainsKey($i.id)
-        if ($i.type -eq 'winget') {
-            $missing = @($i.data.packages | Where-Object { $_ -notin $Installed })
-            if ($Selection[$i.id] -and $missing) { $install += [pscustomobject]@{ Item = $i; Action = 'install' } }
+        if (Test-RqmApp $i) {
+            if ($Selection[$i.id] -and -not (Test-RqmInstalled $i $Installed)) { $install += [pscustomobject]@{ Item = $i; Action = 'install' } }
         }
         elseif ($Selection[$i.id]) {
-            if (-not $applied -or -not (Test-RqmItem $i)) { $apply += [pscustomobject]@{ Item = $i; Action = 'apply' } }
+            $settings = if ($i.type -eq 'windhawk') { Resolve-RqmMod $i $Items $Selection }
+            if (-not $applied -or -not (Test-RqmItem $i $settings)) { $apply += [pscustomobject]@{ Item = $i; Action = 'apply'; Settings = $settings } }
         }
         elseif ($applied) { $undo += [pscustomobject]@{ Item = $i; Action = 'undo' } }
     }
@@ -25,6 +27,7 @@ function Invoke-RqmStep($Step, $State, [string]$StatePath) {
     $records = @($State.Applied[$i.id] | Where-Object { $_ })
     switch ($Step.Action) {
         'install' {
+            if ($i.type -eq 'download') { Install-RqmDownload $i.data }
             # winget takes the 64-bit library for the 32-bit one an app asks for. The app's own install shows if this helped.
             foreach ($id in $i.data.x86) { [void](Install-RqmPackage $id -X86) }
             foreach ($id in $i.data.packages) {
@@ -41,6 +44,7 @@ function Invoke-RqmStep($Step, $State, [string]$StatePath) {
             $had = $State.Applied.ContainsKey($i.id)
             $before = @(
                 if ($i.type -eq 'registry') { Get-RqmRegistryRecords $i.data.values $records }
+                elseif ($i.type -eq 'windhawk') { Get-RqmModRecord $i.data.mod $Step.Settings $records }
                 else { Invoke-RqmCustom $i.data.handler 'read' $records }
             )
             try {
@@ -48,16 +52,17 @@ function Invoke-RqmStep($Step, $State, [string]$StatePath) {
                 $State.Applied[$i.id] = $before
                 try { Save-RqmState $State $StatePath } catch { throw "err.save|$_" }
                 if ($i.type -eq 'registry') { [void](Set-RqmRegistry $i.data.values $before) }
+                elseif ($i.type -eq 'windhawk') { Set-RqmMod $i.data.mod $Step.Settings }
                 else { [void](Invoke-RqmCustom $i.data.handler 'apply' $before) }
             }
             catch {
                 if ($had) { $State.Applied[$i.id] = $records } else { $State.Applied.Remove($i.id) }
                 throw
             }
-            if (-not (Test-RqmItem $i)) { throw 'err.notkept|' }
+            if (-not (Test-RqmItem $i $Step.Settings)) { throw 'err.notkept|' }
         }
         'undo' {
-            $u = if ($i.type -eq 'registry') { Undo-RqmRegistry $records } else { Invoke-RqmCustom $i.data.handler 'undo' $records }
+            $u = if ($i.type -eq 'registry') { Undo-RqmRegistry $records } elseif ($i.type -eq 'windhawk') { Undo-RqmMod $i.data.mod $records } else { Invoke-RqmCustom $i.data.handler 'undo' $records }
             $State.Applied.Remove($i.id)
             if ($u.Kept) { 'undo.kept' }
         }

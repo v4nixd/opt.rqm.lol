@@ -39,6 +39,19 @@ Describe 'selection' {
         $s['child'] | Should -BeTrue
         $s['parent'] | Should -BeTrue
     }
+    It 'switching a parent on again brings back the preset below it' {
+        $s = @{ parent = $false; child = $false; grandchild = $false; steam = $false }
+        Set-RqmSelection $s $items 'parent' $true @{ parent = $false; child = $true; grandchild = $true; steam = $true }
+        $s['child'] | Should -BeTrue
+        $s['grandchild'] | Should -BeTrue
+        $s['steam'] | Should -BeFalse
+    }
+    It 'switching a child on leaves its neighbours alone' {
+        $s = @{ parent = $false; child = $false; grandchild = $false }
+        Set-RqmSelection $s $items 'child' $true @{ parent = $true; child = $true; grandchild = $false }
+        $s['parent'] | Should -BeTrue
+        $s['grandchild'] | Should -BeFalse
+    }
     It 'reports a parent listed after its child, the menu would hide the child' {
         (Test-RqmCatalog @($items[4], $items[3])) -join ' ' | Should -Match 'child: parent parent must come first'
     }

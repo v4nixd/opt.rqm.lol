@@ -115,7 +115,7 @@ Describe 'the progress screen' {
         $t | Should -Match '100 of 200 MB'
         $t | Should -Match '10\.0 MB/s'
         $t | Should -Match '0:10 left'
-        $t | Should -Match '1 of 27'
+        $t | Should -Match "1 of $($v.Plan.Count)"
         $t | Should -Match '1:24'
     }
     It 'shows how long an installer has been running' {

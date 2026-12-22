@@ -4,9 +4,8 @@ function Update-RqmLocalCopy([string]$BaseUrl, [string]$Folder) {
     $file = Join-Path $Folder 'requiem.ps1'
     $new = "$file.new"
     try {
-        $ProgressPreference = 'SilentlyContinue'
         [void](New-Item -ItemType Directory -Force $Folder -ErrorAction Stop)
-        Invoke-WebRequest "$BaseUrl/version.json" -OutFile $new -UseBasicParsing -ErrorAction Stop
+        Receive-RqmFile "$BaseUrl/version.json" $new
         $hash = ([IO.File]::ReadAllText($new) | ConvertFrom-Json).sha256
         if ($hash -notmatch '^[0-9a-f]{64}$') { throw 'version.json has no hash' }
         if ((Test-Path -LiteralPath $file) -and (Get-RqmCopyHash $file) -eq $hash) { return 'current' }
